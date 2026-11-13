@@ -13,6 +13,7 @@ import { OccupancyDashboardTab } from '../components/OccupancyDashboardTab';
 import { Student360Modal } from '../components/Student360Modal';
 import { AdminStoreRedemptionsTab } from '../components/AdminStoreRedemptionsTab';
 import { InteractiveCombatCalendar } from '../components/InteractiveCombatCalendar';
+import { BoruAiAutonomousTab } from '../components/BoruAiAutonomousTab';
 
 const graduacoesPorModalidade: Record<string, string[]> = {
   'Muay Thai': [
@@ -1281,7 +1282,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 value={loginInput}
                 onChange={(e) => setLoginInput(e.target.value)}
                 className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-red-500 transition text-sm"
-                placeholder={isModoProf ? 'Digite seu CPF (com ou sem pontos)' : 'Usuário (ex: BrgAdmin) ou E-mail'}
+                placeholder={isModoProf ? 'Digite seu CPF (com ou sem pontos)' : 'Usuário ou E-mail'}
                 required
               />
               <p className="text-[11px] text-zinc-500 mt-1">
@@ -1704,23 +1705,44 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
             </button>
           </div>
 
-          {/* ATALHO DISCRETO PARA DEV DASHBOARD (SE FOR DEV) */}
-          {(usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
-            <div className="flex justify-end pt-1 border-t border-zinc-800/60">
-              <button 
+          {/* ABAS COMPLEMENTARES DISCRETAS (ADMINISTRAÇÃO & DEV) */}
+          {(usuarioLogado?.cargo === 'ADMIN' || usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/60">
+              <button
                 type="button"
-                onClick={() => setAbaAtiva('dev_dashboard')}
-                className={`px-3 py-1 rounded-lg text-[11px] font-mono font-bold transition flex items-center gap-1.5 ${
-                  abaAtiva === 'dev_dashboard' 
-                    ? 'bg-red-600 text-white shadow-md' 
-                    : 'bg-red-950/20 text-red-400 hover:text-white border border-red-900/40 hover:border-red-600/60'
+                onClick={() => setAbaAtiva('boru_ia')}
+                className={`h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer ${
+                  abaAtiva === 'boru_ia'
+                    ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                    : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
                 }`}
+                title="Acompanhar todas as conversas do WhatsApp, simular atendimento e configurar a IA"
               >
-                <span>💻 Dev Dashboard (Painel Engenharia)</span>
+                <span className="text-sm">💬</span>
+                <span>WhatsApp & Atendimento IA</span>
               </button>
+
+              {(usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
+                <button 
+                  type="button"
+                  onClick={() => setAbaAtiva('dev_dashboard')}
+                  className={`h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer ${
+                    abaAtiva === 'dev_dashboard' 
+                      ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50' 
+                      : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
+                  }`}
+                >
+                  <span>💻 Dev Dashboard</span>
+                </button>
+              )}
             </div>
           )}
         </div>
+
+        {/* MÓDULO DE CONVERSAS WHATSAPP & ATENDIMENTO IA (VISÍVEL PARA ADMIN E DEV) */}
+        {abaAtiva === 'boru_ia' && (usuarioLogado?.cargo === 'ADMIN' || usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
+          <BoruAiAutonomousTab usuarioLogado={usuarioLogado} />
+        )}
 
         {/* SUB-BARRA RETRÁTIL: MÓDULO DE GESTÃO (FINANCEIRO, CAIXA & COMISSÕES) */}
         {['financeiro_gestao', 'caixa_diario', 'comissoes'].includes(abaAtiva) && usuarioLogado?.cargo === 'ADMIN' && (
