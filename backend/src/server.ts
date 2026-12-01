@@ -8,6 +8,19 @@ import { registerAddonRoutes, calcularProximoVencimentoPorAdesao } from './addon
 import { registerPhase1Routes } from './phase1Routes';
 import { registerClassScheduleRoutes } from './classScheduleRoutes';
 import { registerBoruAiRoutes } from './ai/boruAiRoutes';
+import { registerPartnersRoutes } from './partnersRoutes';
+import {
+  evaluateCheckinAccessProfile,
+  buildCheckinHistoryMapForStudents,
+  buildStudentMatricula,
+  summarizeStudentCheckinHistoryList,
+} from './firstCheckinService';
+import {
+  getMonthBounds,
+  isDiariaOuConvenioPlan,
+  readJsonStorageFile,
+  writeJsonStorageFile,
+} from './utils/sharedHelpers';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -38,6 +51,7 @@ registerAddonRoutes(app, prisma);
 registerPhase1Routes(app, prisma);
 registerClassScheduleRoutes(app, prisma);
 registerBoruAiRoutes(app, prisma);
+registerPartnersRoutes(app, prisma);
 
 // Servir arquivos estáticos do frontend e uploads (modo portátil / produção)
 app.use(express.static(path.join(__dirname, '../public')));
@@ -144,7 +158,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     if (!usuario) {
       return res.status(401).json({
-        erro: 'Usuário não localizado. Professores e Administradores devem acessar informando o seu CPF ou E-mail e senha cadastrados.'
+        erro: 'Usuário não localizado. Professores, Atendentes e Administradores devem acessar informando o seu CPF ou E-mail e senha cadastrados.'
       });
     }
 
@@ -225,12 +239,21 @@ app.post('/api/admin/professores', async (req, res) => {
     return res.status(400).json({ erro: 'Nome e Senha são obrigatórios.' });
   }
 
-  const cargoFinal = cargo === 'ADMIN' ? 'ADMIN' : 'PROFESSOR';
+  const cargoFinal =
+    cargo === 'ADMIN' ? 'ADMIN' : cargo === 'ATENDENTE' ? 'ATENDENTE' : 'PROFESSOR';
   const cpfLimpo = cpf ? cpf.replace(/\D/g, '') : null;
-  const emailFinal = email ? email.trim().toLowerCase() : (cpfLimpo ? `${cpfLimpo}@boru.com` : `professor_${Date.now()}@boru.com`);
+  const emailFinal = email
+    ? email.trim().toLowerCase()
+    : cpfLimpo
+    ? `${cpfLimpo}@boru.com`
+    : `${cargoFinal.toLowerCase()}_${Date.now()}@boru.com`;
 
-  if (cargoFinal === 'PROFESSOR' && (!cpfLimpo || cpfLimpo.length < 11)) {
-    return res.status(400).json({ erro: 'CPF válido (11 dígitos) é obrigatório para cadastrar o professor. O professor usará este CPF para fazer login no sistema.' });
+  if ((cargoFinal === 'PROFESSOR' || cargoFinal === 'ATENDENTE') && (!cpfLimpo || cpfLimpo.length < 11)) {
+    return res.status(400).json({
+      erro: `CPF válido (11 dígitos) é obrigatório para cadastrar o ${
+        cargoFinal === 'ATENDENTE' ? 'atendente' : 'professor'
+      }. Ele usará este CPF para fazer login no sistema.`
+    });
   }
 
   try {
@@ -544,23 +567,12 @@ const fotosPadraoGaleria = [
 ];
 
 function carregarGaleria(): any[] {
-  try {
-    if (fs.existsSync(galeriaFilePath)) {
-      const data = JSON.parse(fs.readFileSync(galeriaFilePath, 'utf8'));
-      if (Array.isArray(data) && data.length > 0) return data;
-    }
-  } catch (e) {}
-  return fotosPadraoGaleria;
+  const data = readJsonStorageFile<any[]>(galeriaFilePath, fotosPadraoGaleria);
+  return Array.isArray(data) && data.length > 0 ? data : fotosPadraoGaleria;
 }
 
 function salvarGaleria(fotos: any[]) {
-  try {
-    const dir = path.dirname(galeriaFilePath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(galeriaFilePath, JSON.stringify(fotos, null, 2), 'utf8');
-  } catch (e) {
-    console.error('Erro ao salvar galeria:', e);
-  }
+  writeJsonStorageFile(galeriaFilePath, fotos);
 }
 
 // Listar fotos da galeria (Público & Admin)
@@ -780,8 +792,7 @@ app.post('/api/alunos/login', async (req, res) => {
       }
     }
 
-    const planoLower = (aluno.plano || '').toLowerCase();
-    const isDiariaOuConvenio = planoLower.includes('diária') || planoLower.includes('diaria') || planoLower.includes('wellhub') || planoLower.includes('totalpass') || planoLower.includes('gympass');
+    const isDiariaOuConvenio = isDiariaOuConvenioPlan(aluno.plano);
 
     res.json({
       ...aluno,
@@ -954,9 +965,19 @@ app.post('/api/checkin', async (req, res) => {
     });
 
     const gamificacao = await evaluateStudentGamification(prisma, alunoId).catch(() => null);
+    const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+      alunoId,
+      currentCheckinId: checkin.id,
+      currentCheckinDate: checkin.criadoEm || checkin.data,
+    });
 
     res.json({ 
-      mensagem: 'Oss! Check-in registrado com sucesso! Mostre sua determinação no tatame.', 
+      isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+      tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+      perfilAcesso,
+      mensagem: perfilAcesso.isPrimeiroCheckin
+        ? '🌟 Fez seu primeiro check-in! Bem-vindo(a) ao tatame do CT Borü! Nossa equipe fará seu acolhimento inicial.'
+        : `Oss! Check-in recorrente (#${perfilAcesso.totalAcessos}) registrado com sucesso! Mostre sua determinação no tatame.`, 
       checkin,
       gamificacao
     });
@@ -971,7 +992,7 @@ app.post('/api/checkin', async (req, res) => {
 
 // Criar Aluno
 app.post('/api/admin/alunos', async (req, res) => {
-  const { nome, cpf, email, telefone, plano, valorMensalidade, is_bolsista, data_de_adesao } = req.body;
+  const { nome, cpf, email, telefone, plano, modalidade, valorMensalidade, is_bolsista, data_de_adesao } = req.body;
   
   if (!nome || !cpf) {
     return res.status(400).json({ erro: 'Nome e CPF são obrigatórios.' });
@@ -981,15 +1002,20 @@ app.post('/api/admin/alunos', async (req, res) => {
   if (!cpfLimpo) return res.status(400).json({ erro: 'CPF inválido.' });
 
   const senhaTemporaria = Math.floor(100000 + Math.random() * 900000).toString();
+  const planoStr = String(plano || '2x na semana');
 
   let valorFinal = parseFloat(valorMensalidade);
   if (isNaN(valorFinal)) {
-    if (plano === '2x na semana') valorFinal = 130.00;
-    else if (plano === '3x na semana') valorFinal = 160.00;
-    else if (plano === 'Todos os Horários') valorFinal = 280.00;
-    else if (plano === 'Diária') valorFinal = 40.00;
+    if (planoStr.toUpperCase().includes('MMA')) valorFinal = 250.00;
+    else if (planoStr === '2x na semana') valorFinal = 130.00;
+    else if (planoStr === '3x na semana') valorFinal = 160.00;
+    else if (planoStr === '5x na semana') valorFinal = 200.00;
+    else if (planoStr === 'Todos os Horários' || planoStr === 'Livre') valorFinal = 280.00;
+    else if (planoStr === 'Diária') valorFinal = 40.00;
     else valorFinal = 160.00;
   }
+
+  const modalidadeFinal = modalidade || (planoStr.toUpperCase().includes('MMA') ? 'MMA' : 'Muay Thai');
 
   const emailSanitizado = email && typeof email === 'string' && email.trim() !== '' ? email.trim().toLowerCase() : null;
   const telefoneSanitizado = telefone && typeof telefone === 'string' ? telefone.trim() : null;
@@ -1027,6 +1053,7 @@ app.post('/api/admin/alunos', async (req, res) => {
         email: emailSanitizado,
         telefone: telefoneSanitizado,
         plano: plano || '2x na semana',
+        modalidade: modalidadeFinal,
         senha: senhaTemporaria,
         primeiroAcesso: true,
         is_bolsista: flagBolsista,
@@ -1118,7 +1145,7 @@ app.get('/api/admin/dashboard', async (req, res) => {
       }
 
       const planoLower = (aluno.plano || '').toLowerCase();
-      const isDiariaOuConvenio = planoLower.includes('diária') || planoLower.includes('diaria') || planoLower.includes('wellhub') || planoLower.includes('totalpass') || planoLower.includes('gympass');
+      const isDiariaOuConvenio = isDiariaOuConvenioPlan(aluno.plano);
 
       // Frequência filtrada para o mês vigente
       const presencasDoMes = aluno.presencas.filter(p => p.data >= inicioMes && p.data <= fimMes);
@@ -1179,9 +1206,21 @@ app.get('/api/admin/dashboard', async (req, res) => {
         }
       }
 
+      // Histórico completo de check-ins válidos para identificação de 1º check-in vs recorrente
+      const {
+        totalCheckins: totalCheckinsHistorico,
+        isPrimeiroCheckin,
+        tagPerfilCheckin,
+        dataPrimeiroCheckin,
+      } = summarizeStudentCheckinHistoryList(
+        aluno.presencas,
+        'Sem check-ins (Aguardando 1º acesso)'
+      );
+
       return {
         id: aluno.id,
         nome: aluno.nome,
+        matricula: buildStudentMatricula(aluno),
         plano: aluno.plano || '2x na semana',
         cpf: aluno.cpf,
         email: aluno.email,
@@ -1205,7 +1244,11 @@ app.get('/api/admin/dashboard', async (req, res) => {
         statusAtividade,
         diasSemTreinar,
         semanasSemTreinar,
-        dataUltimoTreino
+        dataUltimoTreino,
+        totalCheckinsHistorico,
+        isPrimeiroCheckin,
+        tagPerfilCheckin,
+        dataPrimeiroCheckin,
       };
     });
 
@@ -1251,13 +1294,19 @@ app.patch('/api/admin/alunos/:id/prajied', async (req, res) => {
   }
 });
 
-// Atualizar Dados Gerais do Aluno (Plano, Prajied, Nome, is_bolsista, etc.)
+// Atualizar Dados Gerais do Aluno (Plano, Modalidade, Prajied, Nome, is_bolsista, etc.)
 app.patch('/api/admin/alunos/:id', async (req, res) => {
   const { id } = req.params;
-  const { plano, prajied, nome, telefone, email, is_bolsista, data_de_adesao } = req.body;
+  const { plano, modalidade, prajied, nome, telefone, email, is_bolsista, data_de_adesao } = req.body;
   try {
     const dadosAtualizar: any = {};
-    if (plano !== undefined) dadosAtualizar.plano = plano;
+    if (plano !== undefined) {
+      dadosAtualizar.plano = plano;
+      if (String(plano).toUpperCase().includes('MMA') && modalidade === undefined) {
+        dadosAtualizar.modalidade = 'MMA';
+      }
+    }
+    if (modalidade !== undefined) dadosAtualizar.modalidade = modalidade;
     if (prajied !== undefined) dadosAtualizar.prajied = prajied;
     if (nome !== undefined) dadosAtualizar.nome = nome.trim();
     if (telefone !== undefined) dadosAtualizar.telefone = telefone ? telefone.trim() : null;
@@ -1347,18 +1396,51 @@ app.post('/api/admin/alunos/:id/pagar', async (req, res) => {
   }
 });
 
-// Visualizar presenças/check-ins recentes
+// Visualizar presenças/check-ins recentes com identificação explícita de 1º Check-in vs Recorrente
 app.get('/api/admin/presencas', async (req, res) => {
   try {
-    const presencas = await prisma.agendamentoPresenca.findMany({
-      include: {
-        aluno: { select: { id: true, nome: true, plano: true, telefone: true } },
-        evento: { select: { id: true, titulo: true, dataInicio: true } }
-      },
-      orderBy: { data: 'desc' },
-      take: 100
+    const [presencas, historicoMap] = await Promise.all([
+      prisma.agendamentoPresenca.findMany({
+        include: {
+          aluno: { select: { id: true, nome: true, cpf: true, prajied: true, plano: true, telefone: true, criadoEm: true } },
+          evento: { select: { id: true, titulo: true, dataInicio: true } }
+        },
+        orderBy: { data: 'desc' },
+        take: 100
+      }),
+      buildCheckinHistoryMapForStudents(prisma),
+    ]);
+
+    const presencasEnriquecidas = presencas.map(p => {
+      const infoCheckin = historicoMap.porCheckinId.get(p.id);
+      const infoAluno = historicoMap.porAlunoId.get(p.alunoId);
+      const isPrimeiroCheckin = infoCheckin
+        ? infoCheckin.isPrimeiroCheckin
+        : Boolean(infoAluno && infoAluno.primeiroCheckinId === p.id);
+      const numeroAcesso = infoCheckin?.numeroAcesso || infoAluno?.totalAcessos || 1;
+      const totalAcessosAluno = infoCheckin?.totalAcessosAluno || infoAluno?.totalAcessos || 1;
+      const checkinsAnterioresCount = infoCheckin
+        ? infoCheckin.checkinsAnterioresCount
+        : Math.max(0, numeroAcesso - 1);
+      const tagPerfilAcesso = isPrimeiroCheckin ? 'Fez seu primeiro check-in' : 'Check-in recorrente';
+
+      return {
+        ...p,
+        matricula: p.aluno ? buildStudentMatricula(p.aluno) : 'BORU',
+        isPrimeiroCheckin,
+        tagPerfilAcesso,
+        numeroAcesso,
+        totalAcessosAluno,
+        checkinsAnterioresCount,
+        dataPrimeiroCheckin: infoCheckin?.dataPrimeiroCheckin || infoAluno?.dataPrimeiroCheckin || null,
+        dataUltimoAcessoAnterior: infoCheckin?.dataUltimoAcessoAnterior || null,
+        alertaOperacionalAcolhimento: isPrimeiroCheckin
+          ? 'Estreante na unidade: realizar acolhimento inicial, apresentação do espaço e acompanhamento de entrada.'
+          : null,
+      };
     });
-    res.json(presencas);
+
+    res.json(presencasEnriquecidas);
   } catch (error) {
     res.status(500).json({ erro: 'Erro ao buscar presenças.' });
   }
@@ -1422,8 +1504,7 @@ app.get('/api/admin/frequencia-geral', async (req, res) => {
   const ano = parseInt(req.query.ano as string) || agora.getFullYear();
 
   try {
-    const dataInicioMes = new Date(ano, mes - 1, 1, 0, 0, 0, 0);
-    const dataFimMes = new Date(ano, mes, 0, 23, 59, 59, 999);
+    const { inicioMes: dataInicioMes, fimMes: dataFimMes } = getMonthBounds(ano, mes);
 
     const presencas = await prisma.agendamentoPresenca.findMany({
       where: {
@@ -1541,8 +1622,7 @@ app.get('/api/admin/alunos/:id/calendario', async (req, res) => {
 
     if (!aluno) return res.status(404).json({ erro: 'Aluno não encontrado.' });
 
-    const dataInicioMes = new Date(ano, mes - 1, 1, 0, 0, 0, 0);
-    const dataFimMes = new Date(ano, mes, 0, 23, 59, 59, 999);
+    const { inicioMes: dataInicioMes, fimMes: dataFimMes } = getMonthBounds(ano, mes);
 
     const presencas = await prisma.agendamentoPresenca.findMany({
       where: {
@@ -1742,7 +1822,21 @@ app.post('/api/admin/alunos/:id/presenca', async (req, res) => {
     }
 
     const gamificacao = await evaluateStudentGamification(prisma, id).catch(() => null);
-    res.json({ mensagem: 'Frequência atualizada com sucesso!', registro, gamificacao });
+    const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+      alunoId: id,
+      currentCheckinId: registro.id,
+      currentCheckinDate: registro.criadoEm || registro.data,
+    });
+    res.json({
+      isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+      tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+      perfilAcesso,
+      mensagem: perfilAcesso.isPrimeiroCheckin
+        ? '🌟 Fez seu primeiro check-in! Frequência de estreante registrada com sucesso!'
+        : `Frequência atualizada com sucesso (${perfilAcesso.resumoClassificacao})!`,
+      registro,
+      gamificacao,
+    });
   } catch (error) {
     res.status(500).json({ erro: 'Erro ao registrar frequência.' });
   }
@@ -1919,10 +2013,11 @@ app.post('/api/admin/agendamentos/:id/converter', async (req, res) => {
     const flagBolsista = Boolean(is_bolsista);
     const dataAdesao = data_de_adesao ? new Date(data_de_adesao + (String(data_de_adesao).includes('T') ? '' : 'T12:00:00')) : new Date();
 
-    const modalidadeFinal = modalidade || 'Muay Thai';
+    const planoFinal = plano || '2x na semana';
+    const isMma = String(planoFinal).toUpperCase().includes('MMA') || String(modalidade || '').toUpperCase().includes('MMA');
+    const modalidadeFinal = modalidade || (isMma ? 'MMA' : 'Muay Thai');
     const graduacaoFinal = graduacao || 'Branco';
     const prajiedFinal = prajied || graduacaoFinal || 'Branco';
-    const planoFinal = plano || '2x na semana';
 
     const planoLower = planoFinal.toLowerCase();
     const isDiariaOuConvenio = planoLower.includes('diária') || planoLower.includes('diaria') || planoLower.includes('wellhub') || planoLower.includes('totalpass') || planoLower.includes('gympass');
@@ -1934,7 +2029,8 @@ app.post('/api/admin/agendamentos/:id/converter', async (req, res) => {
       vencimentoCalculado = calcularProximoVencimentoPorAdesao(dataAdesao, dataAdesao);
     }
 
-    const valorFinal = parseFloat(valorMensalidade) || 160.00;
+    const valorPadraoConv = isMma ? 250.00 : 160.00;
+    const valorFinal = parseFloat(valorMensalidade) || valorPadraoConv;
 
     const novoAluno = await prisma.aluno.create({
       data: {
@@ -1987,13 +2083,16 @@ app.post('/api/admin/agendamentos/:id/converter', async (req, res) => {
 
 // Pré-matrícula pública via Checkout (Pagamento presencial na recepção)
 app.post('/api/checkout', async (req, res) => {
-  const { nome, cpf, email, telefone, senha, plano, valor } = req.body;
+  const { nome, cpf, email, telefone, senha, plano, modalidade, valor } = req.body;
   if (!nome || !cpf || !senha) {
     return res.status(400).json({ erro: 'Nome, CPF e senha são obrigatórios.' });
   }
 
   const cpfLimpo = cpf.replace(/[^\d]+/g, '');
   const agora = new Date();
+  const planoFinal = plano || '2x na semana';
+  const isMma = String(planoFinal).toUpperCase().includes('MMA') || String(modalidade || '').toUpperCase().includes('MMA');
+  const valorPadrao = isMma ? 250 : 160;
   
   try {
     const novoAluno = await prisma.aluno.create({
@@ -2004,11 +2103,12 @@ app.post('/api/checkout', async (req, res) => {
         telefone: telefone ? telefone.trim() : null,
         senha: senha.trim(),
         primeiroAcesso: false,
-        plano: plano || '2x na semana',
+        plano: planoFinal,
+        modalidade: modalidade || (isMma ? 'MMA' : 'Muay Thai'),
         data_de_adesao: agora,
         mensalidades: {
           create: {
-            valor: parseFloat(valor) || 160,
+            valor: parseFloat(valor) || valorPadrao,
             dataVencimento: calcularProximoVencimentoPorAdesao(agora, agora),
             status: 'PENDENTE' // Pagamento é feito presencialmente no balcão
           }
@@ -2029,6 +2129,10 @@ app.post('/api/checkout', async (req, res) => {
 });
 
 // Healthcheck & Fallback API
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'online', service: 'Borü Centro de Combate API', version: '2.0.0' });
+});
+
 app.get('/', (req, res) => {
   res.json({ status: 'online', service: 'Borü Centro de Combate API', version: '2.0.0' });
 });
@@ -2042,7 +2146,11 @@ app.get('*', (req, res) => {
   res.status(200).json({ status: 'online', service: 'Borü Centro de Combate API' });
 });
 
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log(`Server Borü API rodando em http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3001;
+  app.listen(PORT, () => {
+    console.log(`Server Borü API rodando em http://localhost:${PORT}`);
+  });
+}
+
+export default app;

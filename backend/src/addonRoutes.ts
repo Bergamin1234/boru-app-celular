@@ -4,6 +4,26 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { evaluateStudentGamification } from './gamificationService';
+import {
+  evaluateCheckinAccessProfile,
+  buildCheckinHistoryMapForStudents,
+  buildStudentMatricula,
+} from './firstCheckinService';
+import {
+  calculateRealEstateDepreciation,
+  loadStoredRealEstateAssets,
+  saveStoredRealEstateAssets,
+  getConsolidatedRealEstatePortfolio,
+} from './realEstateDepreciationService';
+import {
+  getDayBounds,
+  getMonthBounds,
+  inferPlanDefaultValue,
+  inferTrainingShift,
+  isDiariaOuConvenioPlan,
+  isInvestimentoCategory,
+  round2,
+} from './utils/sharedHelpers';
 
 export async function ensureRbacSeeded(prisma: PrismaClient) {
   try {
@@ -81,6 +101,38 @@ export async function ensureRbacSeeded(prisma: PrismaClient) {
           graduacao: 'Gestão Operacional & Financeira',
           prajied: 'Gestão Operacional & Financeira',
           prajied_faixa: 'Gestão Operacional & Financeira',
+          ativo: true,
+        },
+      });
+    }
+
+    // 3. Garantir Professor Marcos Marcelo (Jiu-Jitsu & MMA - Nova Turma Terça e Quinta às 21h com Felipe Borü)
+    const marcosExistente = await prisma.usuario.findFirst({
+      where: {
+        OR: [{ email: 'marcos.marcelo@boru.com' }, { nome: { contains: 'Marcos Marcelo' } }],
+      },
+    });
+
+    if (!marcosExistente) {
+      await prisma.usuario.create({
+        data: {
+          nome: 'Marcos Marcelo',
+          cpf: '99988877766',
+          email: 'marcos.marcelo@boru.com',
+          senha: '@Marcos.01',
+          cargo: 'PROFESSOR',
+          is_dev: false,
+          modalidade: 'MMA',
+          graduacao: 'Professor de Jiu-Jitsu & MMA',
+          prajied: 'Professor de Jiu-Jitsu & MMA',
+          prajied_faixa: 'Professor de Jiu-Jitsu & MMA',
+          tempoDocencia: '5 a 10 anos lecionando',
+          tempoPratica: 'Jiu-Jitsu & MMA (Luta no Solo e Quedas)',
+          tempoAula: '60 min',
+          horariosAula: 'Terças e Quintas às 21:00 (MMA com Felipe Borü)',
+          horarios_aula: 'Terças e Quintas às 21:00 (MMA com Felipe Borü)',
+          cargaHorariaSemanal: 'Terças e Quintas - 21h (Acima de 18 anos)',
+          fotoPerfilUrl: '/marcos-marcelo.jpg',
           ativo: true,
         },
       });
@@ -600,8 +652,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
 
       // Verificar se foi passado um evento/horário específico ou fluxo padrão
       const agora = new Date();
-      const horaAtual = agora.getHours();
-      const turnoInferido = shift || (horaAtual < 12 ? 'MANHA' : horaAtual < 18 ? 'TARDE' : 'NOITE');
+      const turnoInferido = inferTrainingShift(agora, shift);
       let presencaHoje: any = null;
       let jaEstavaPresente = false;
       let horarioNomeFormatado = 'Treino de Hoje';
@@ -653,8 +704,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
         }
       } else {
         // Fallback legado sem eventoId específico
-        const inicioDia = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 0, 0, 0, 0);
-        const fimDia = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), 23, 59, 59, 999);
+        const { inicioDia, fimDia } = getDayBounds(agora);
 
         presencaHoje = await prisma.agendamentoPresenca.findFirst({
           where: {
@@ -690,22 +740,37 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
       const gamificacao = await evaluateStudentGamification(prisma, aluno.id).catch(() => null);
       const novasConquistas = gamificacao?.recemDesbloqueadas || [];
 
+      const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+        alunoId: aluno.id,
+        alunoNome: aluno.nome,
+        alunoCpf: aluno.cpf,
+        alunoCriadoEm: aluno.criadoEm,
+        currentCheckinId: presencaHoje?.id || null,
+        currentCheckinDate: presencaHoje?.criadoEm || presencaHoje?.data || agora,
+      });
+
       await logSystemEvent(
         'INFO',
         'QUICK_CHECKIN',
-        `Check-in Rápido confirmado: ${aluno.nome} (${alunoId ? 'Portal Logado' : 'Home Pública'})`
+        `Check-in Rápido confirmado: ${aluno.nome} [${perfilAcesso.tagPerfilAcesso} • Acesso #${perfilAcesso.totalAcessos}] (${alunoId ? 'Portal Logado' : 'Home Pública'})`
       );
 
       return res.json({
         ok: true,
         jaEstavaPresente,
+        isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+        tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+        perfilAcesso,
         mensagem: jaEstavaPresente
-          ? `Oss, ${aluno.nome.split(' ')[0]}! Sua presença de hoje já estava confirmada no tatame! 🥊`
-          : `Oss, ${aluno.nome.split(' ')[0]}! Check-in de hoje registrado com sucesso! Bom treino! 🐺🥊`,
+          ? `Oss, ${aluno.nome.split(' ')[0]}! Sua presença de hoje já estava confirmada no tatame! (${perfilAcesso.resumoClassificacao}) 🥊`
+          : perfilAcesso.isPrimeiroCheckin
+          ? `🌟 Fez seu primeiro check-in! Bem-vindo(a) ao tatame do CT Borü, ${aluno.nome.split(' ')[0]}! Nossa equipe fará seu acolhimento inicial. 🐺🥊`
+          : `Oss, ${aluno.nome.split(' ')[0]}! Check-in recorrente (#${perfilAcesso.totalAcessos}) registrado com sucesso! Bom treino! 🐺🥊`,
         aluno: {
           id: aluno.id,
           nome: aluno.nome,
           cpf: aluno.cpf,
+          matricula: perfilAcesso.alunoIdentificacao.matricula,
           plano: aluno.plano || '2x na semana',
           prajied: aluno.prajied,
           is_bolsista: aluno.is_bolsista,
@@ -721,17 +786,168 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
   });
 
   // =========================================================
+  // MÓDULO ADICIONAL: VERIFICAÇÃO E CONSULTA DE PERFIL DE 1º CHECK-IN
+  // =========================================================
+  const handleVerificarPerfilCheckin = async (req: Request, res: Response) => {
+    try {
+      const payload = req.method === 'GET' ? req.query : req.body || {};
+      const {
+        alunoId,
+        cpf,
+        nome,
+        matricula,
+        checkinsAnterioresCount,
+        dataUltimoAcesso,
+        dataPrimeiroCheckin,
+        registroAtualDataHora,
+        modoEntradaManualSemBanco,
+      } = payload as any;
+
+      // Se nenhum identificador foi informado, solicita identificação + verificação de histórico
+      if (!alunoId && !cpf && !nome && !matricula) {
+        return res.status(400).json({
+          ok: false,
+          historicoVerificado: false,
+          verificacaoHistoricoSolicitada: true,
+          erro: 'Identificação do aluno/usuário (ID, nome, CPF ou matrícula) é obrigatória. Não é permitido assumir automaticamente que é o primeiro check-in sem verificar o histórico.',
+        });
+      }
+
+      // Se estiver em modo de entrada manual/avulsa e o histórico não foi fornecido na entrada, solicita verificação antes de aplicar marcação
+      if (
+        Boolean(modoEntradaManualSemBanco) &&
+        (checkinsAnterioresCount === undefined || checkinsAnterioresCount === null || checkinsAnterioresCount === '')
+      ) {
+        const perfilPendente = await evaluateCheckinAccessProfile(prisma, {
+          alunoId: alunoId ? String(alunoId) : undefined,
+          alunoNome: nome ? String(nome) : undefined,
+          alunoCpf: cpf ? String(cpf) : undefined,
+          currentCheckinDate: registroAtualDataHora || new Date(),
+          exigirHistoricoExplicitoSemBanco: true,
+          historicoFornecido: null,
+        });
+        return res.status(200).json({
+          ok: false,
+          verificacaoHistoricoSolicitada: true,
+          mensagem: perfilPendente.mensagemVerificacao,
+          perfilAcesso: perfilPendente,
+        });
+      }
+
+      // Se foi fornecido histórico explícito na entrada de dados, avalia com base nele
+      if (checkinsAnterioresCount !== undefined && checkinsAnterioresCount !== null && checkinsAnterioresCount !== '') {
+        const qtd = Number(checkinsAnterioresCount);
+        if (Number.isNaN(qtd) || qtd < 0) {
+          return res.status(400).json({
+            ok: false,
+            verificacaoHistoricoSolicitada: true,
+            erro: 'A quantidade de check-ins anteriores informada é inválida. Verifique o histórico do aluno antes de aplicar a marcação.',
+          });
+        }
+
+        const perfilManual = await evaluateCheckinAccessProfile(prisma, {
+          alunoId: alunoId ? String(alunoId) : undefined,
+          alunoNome: nome ? String(nome) : 'Aluno',
+          alunoCpf: cpf ? String(cpf) : undefined,
+          currentCheckinDate: registroAtualDataHora || new Date(),
+          historicoFornecido: {
+            checkinsAnterioresCount: qtd,
+            dataUltimoAcesso: dataUltimoAcesso ? String(dataUltimoAcesso) : null,
+            dataPrimeiroCheckin: dataPrimeiroCheckin ? String(dataPrimeiroCheckin) : null,
+          },
+        });
+
+        return res.json({
+          ok: true,
+          verificacaoHistoricoSolicitada: false,
+          perfilAcesso: perfilManual,
+        });
+      }
+
+      // Caso contrário, consulta o histórico real do aluno no banco de dados
+      let alunoDb: any = null;
+      if (alunoId) {
+        alunoDb = await prisma.aluno.findUnique({ where: { id: String(alunoId) } });
+      }
+      if (!alunoDb && cpf) {
+        const cpfLimpo = String(cpf).replace(/\D/g, '');
+        alunoDb = await prisma.aluno.findFirst({
+          where: { OR: [{ cpf: cpfLimpo }, { cpf: String(cpf).trim() }] },
+        });
+      }
+      if (!alunoDb && nome) {
+        alunoDb = await prisma.aluno.findFirst({
+          where: { nome: { contains: String(nome).trim() } },
+        });
+      }
+
+      if (!alunoDb) {
+        return res.status(404).json({
+          ok: false,
+          historicoVerificado: false,
+          verificacaoHistoricoSolicitada: true,
+          erro: 'Aluno não localizado no cadastro para verificação automática. Informe o histórico de check-ins anteriores ou cadastre o aluno antes de aplicar a marcação de primeiro acesso.',
+        });
+      }
+
+      const todosCheckins = await prisma.agendamentoPresenca.findMany({
+        where: {
+          alunoId: alunoDb.id,
+          status: { in: ['AGENDADO', 'PRESENTE', 'DOENCA', 'JUSTIFICADO'] },
+        },
+        orderBy: [{ data: 'asc' }, { criadoEm: 'asc' }],
+      });
+
+      const totalExistentes = todosCheckins.length;
+      const primeiroReg = totalExistentes > 0 ? todosCheckins[0] : null;
+      const ultimoReg = totalExistentes > 0 ? todosCheckins[totalExistentes - 1] : null;
+      const mat = buildStudentMatricula(alunoDb);
+
+      return res.json({
+        ok: true,
+        historicoVerificado: true,
+        verificacaoHistoricoSolicitada: false,
+        aluno: {
+          id: alunoDb.id,
+          nome: alunoDb.nome,
+          cpf: alunoDb.cpf,
+          matricula: mat,
+          plano: alunoDb.plano,
+          prajied: alunoDb.prajied,
+        },
+        historico: {
+          totalCheckinsRegistrados: totalExistentes,
+          dataPrimeiroCheckin: primeiroReg ? new Date(primeiroReg.criadoEm || primeiroReg.data).toISOString() : null,
+          dataUltimoCheckin: ultimoReg ? new Date(ultimoReg.criadoEm || ultimoReg.data).toISOString() : null,
+          statusAtualNoPortal:
+            totalExistentes === 0
+              ? 'Ainda sem check-ins (O próximo check-in receberá a marcação: "Fez seu primeiro check-in")'
+              : totalExistentes === 1
+              ? 'Fez seu primeiro check-in'
+              : `Check-in recorrente (${totalExistentes} acessos registrados)`,
+          tagPerfilAtual:
+            totalExistentes === 0
+              ? 'Aguardando 1º check-in'
+              : totalExistentes === 1
+              ? 'Fez seu primeiro check-in'
+              : 'Check-in recorrente',
+          isPrimeiroCheckinAtivo: totalExistentes === 1,
+          proximoCheckinSeraPrimeiro: totalExistentes === 0,
+        },
+      });
+    } catch (error) {
+      console.error('Erro ao verificar perfil de check-in:', error);
+      return res.status(500).json({ erro: 'Erro interno ao verificar histórico de check-ins.' });
+    }
+  };
+
+  app.get('/api/checkin/verificar-perfil', handleVerificarPerfilCheckin);
+  app.post('/api/checkin/verificar-perfil', handleVerificarPerfilCheckin);
+
+  // =========================================================
   // MÓDULO 5 (SUPER ERP FINANCEIRO): ASSINATURAS, MERCADO, DESPESAS & INVESTIMENTOS, DRE, GRÁFICOS E TABELAS
   // =========================================================
-  const isInvestimentoCat = (cat: string) => {
-    return [
-      'CAPEX_IMOBILIZADO',
-      'INVESTIMENTO_EQUIPAMENTOS',
-      'CAPEX_INTANGIVEL',
-      'INVESTIMENTO_EXPANSAO',
-      'OUTROS_INVESTIMENTOS',
-    ].includes(cat);
-  };
+  const isInvestimentoCat = isInvestimentoCategory;
 
   app.get('/api/admin/financeiro', async (req: Request, res: Response) => {
     try {
@@ -739,8 +955,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
       const mesFiltro = req.query.mes ? Number(req.query.mes) : agora.getMonth() + 1;
       const anoFiltro = req.query.ano ? Number(req.query.ano) : agora.getFullYear();
 
-      const inicioMes = new Date(anoFiltro, mesFiltro - 1, 1, 0, 0, 0, 0);
-      const fimMes = new Date(anoFiltro, mesFiltro, 0, 23, 59, 59, 999);
+      const { inicioMes, fimMes } = getMonthBounds(anoFiltro, mesFiltro);
       const inicioAno = new Date(anoFiltro, 0, 1, 0, 0, 0, 0);
       const fimAno = new Date(anoFiltro, 11, 31, 23, 59, 59, 999);
 
@@ -832,23 +1047,13 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
         }
         mapaPlanos[planoNome].totalAlunos += 1;
 
-        const planoLower = (aluno.plano || '').toLowerCase();
-        const isDiariaOuConvenio =
-          planoLower.includes('diária') ||
-          planoLower.includes('diaria') ||
-          planoLower.includes('wellhub') ||
-          planoLower.includes('totalpass') ||
-          planoLower.includes('gympass');
-
+        const isDiariaOuConvenio = isDiariaOuConvenioPlan(aluno.plano);
         const ultimaMensalidade = aluno.mensalidades[0] || null;
-
-        let valorPadrao = ultimaMensalidade?.valor || 160;
-        if (!ultimaMensalidade) {
-          if (planoLower.includes('2x')) valorPadrao = 130;
-          else if (planoLower.includes('3x')) valorPadrao = 160;
-          else if (planoLower.includes('todos')) valorPadrao = 280;
-          else if (isDiariaOuConvenio) valorPadrao = 40;
-        }
+        const valorPadrao =
+          ultimaMensalidade?.valor ||
+          (String(aluno.plano || '').toLowerCase().includes('mma')
+            ? 250
+            : inferPlanDefaultValue(aluno.plano, 160));
 
         // Regra de Negócio Módulo 1: Ignorar alunos com is_bolsista == true na inadimplência
         if (aluno.is_bolsista) {
@@ -1097,17 +1302,19 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
         fluxoPorMes.push({
           mesAno: `${String(mIdx + 1).padStart(2, '0')}/${yIdx}`,
           mesLabel: `${nomesMesesCurto[mIdx]}/${String(yIdx).slice(-2)}`,
-          entradas: Math.round(entM * 100) / 100,
-          mensalidades: Math.round(mensM * 100) / 100,
-          mercado: Math.round(mercM * 100) / 100,
-          outros: Math.round(outM * 100) / 100,
-          despesas: Math.round(despM * 100) / 100,
-          investimentos: Math.round(invM * 100) / 100,
-          saidas: Math.round(gastM * 100) / 100,
-          gastos: Math.round(gastM * 100) / 100,
-          lucro: Math.round((entM - gastM) * 100) / 100,
+          entradas: round2(entM),
+          mensalidades: round2(mensM),
+          mercado: round2(mercM),
+          outros: round2(outM),
+          despesas: round2(despM),
+          investimentos: round2(invM),
+          saidas: round2(gastM),
+          gastos: round2(gastM),
+          lucro: round2(entM - gastM),
         });
       }
+
+      const patrimonioImobiliario = getConsolidatedRealEstatePortfolio(lucroAcumuladoAno);
 
       res.json({
         resumo: {
@@ -1136,6 +1343,16 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
           countBolsistas,
           countConvenioDiaria,
           totalAlunos: alunos.length,
+          // Indicadores de Patrimônio Imobiliário & Desvalorização integrados ao Patrimônio Líquido Total
+          custoTotalAquisicaoImoveis: patrimonioImobiliario.consolidado.custoTotalAquisicaoImoveis,
+          valorLiquidoAtualImoveis: patrimonioImobiliario.consolidado.valorLiquidoAtualImoveis,
+          desvalorizacaoImoveisAcumuladaRs: patrimonioImobiliario.consolidado.desvalorizacaoAcumuladaTotalRs,
+          desvalorizacaoImoveisAcumuladaPct: patrimonioImobiliario.consolidado.desvalorizacaoAcumuladaTotalPct,
+          desvalorizacaoImoveisLiquidaTotalRs: patrimonioImobiliario.consolidado.desvalorizacaoLiquidaTotalRs,
+          ritmoQuedaImoveisMensalRs: patrimonioImobiliario.consolidado.ritmoQuedaMensalTotalRs,
+          ritmoQuedaImoveisAnualRs: patrimonioImobiliario.consolidado.ritmoQuedaAnualTotalRs,
+          patrimonioBrutoSemDesvalorizacao: patrimonioImobiliario.consolidado.patrimonioBrutoSemDesvalorizacao,
+          patrimonioLiquidoRealAjustado: patrimonioImobiliario.consolidado.patrimonioLiquidoRealAjustado,
         },
         graficos: {
           fluxoPorMes,
@@ -1151,6 +1368,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
             quantidade,
           })),
         },
+        patrimonioImobiliario,
         registros: registrosFinanceiros,
         transacoes,
         produtos,
@@ -1158,6 +1376,157 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
     } catch (error) {
       console.error('Erro no dashboard financeiro completo:', error);
       res.status(500).json({ erro: 'Erro ao carregar dados financeiros.' });
+    }
+  });
+
+  // =========================================================
+  // MÓDULO ADICIONAL: GESTÃO E DESVALORIZAÇÃO DE IMÓVEIS (PATRIMÔNIO LÍQUIDO)
+  // =========================================================
+  app.get('/api/admin/patrimonio/imoveis', async (req: Request, res: Response) => {
+    try {
+      const caixaParam = req.query.caixaOperacional ? Number(req.query.caixaOperacional) : 0;
+      const portfolio = getConsolidatedRealEstatePortfolio(caixaParam);
+      res.json({
+        ok: true,
+        ...portfolio,
+      });
+    } catch (error) {
+      console.error('Erro ao consultar patrimônio imobiliário:', error);
+      res.status(500).json({ erro: 'Erro ao carregar gestão e desvalorização de imóveis.' });
+    }
+  });
+
+  app.post('/api/admin/patrimonio/imoveis/simular', async (req: Request, res: Response) => {
+    try {
+      const analise = calculateRealEstateDepreciation(req.body || {});
+      if (!analise.validacaoOk) {
+        return res.status(400).json({
+          ok: false,
+          camposFaltantes: analise.camposFaltantes,
+          erro: analise.mensagemSolicitacao,
+          analise,
+        });
+      }
+      return res.json({
+        ok: true,
+        analise,
+      });
+    } catch (error) {
+      console.error('Erro ao simular depreciação de imóvel:', error);
+      return res.status(500).json({ erro: 'Erro ao calcular análise patrimonial do imóvel.' });
+    }
+  });
+
+  app.post('/api/admin/patrimonio/imoveis', async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const analise = calculateRealEstateDepreciation(body);
+      if (!analise.validacaoOk) {
+        return res.status(400).json({
+          ok: false,
+          camposFaltantes: analise.camposFaltantes,
+          erro: analise.mensagemSolicitacao,
+        });
+      }
+
+      const listaAtual = loadStoredRealEstateAssets();
+      const novoImovel = {
+        ...body,
+        id: body.id || `imovel-${Date.now()}`,
+        nome: analise.nome,
+        tipoImovel: analise.tipoImovel,
+        dataAquisicao: analise.dataAquisicao,
+        valorAquisicao: analise.valorAquisicao,
+        separarTerrenoConstrucao: analise.separarTerrenoConstrucao,
+        valorTerreno: analise.valorTerrenoIsolado,
+        valorConstrucao: analise.baseDepreciavelEdificacao,
+        itbiValor: analise.custosTransacaoDetalhados.itbiValor,
+        escrituraRegistroValor: analise.custosTransacaoDetalhados.escrituraRegistroValor,
+        corretagemEntradaValor: analise.custosTransacaoDetalhados.corretagemEntradaValor,
+        reformasIniciaisValor: analise.custosTransacaoDetalhados.reformasIniciaisValor,
+        taxaDepreciacaoAnualPct: analise.taxaDepreciacaoAnualPct,
+        tempoPosseMeses: analise.tempoPosseMeses,
+        horizonteProjecaoAnos: analise.horizonteProjecaoAnos,
+        custoManutencaoMensal: analise.custoManutencaoMensal,
+        observacoes: analise.observacoes,
+      };
+
+      const idxExistente = listaAtual.findIndex((i) => i.id === novoImovel.id);
+      if (idxExistente >= 0) {
+        listaAtual[idxExistente] = novoImovel;
+      } else {
+        listaAtual.unshift(novoImovel);
+      }
+
+      saveStoredRealEstateAssets(listaAtual);
+
+      // Se o Mestre / Gestor Financeiro marcou para lançar automaticamente no Livro-Caixa / Despesas & Investimentos:
+      let transacaoCriada: any = null;
+      if (body.lancarNoLivroCaixa) {
+        const categoriaLancamento =
+          body.categoriaContabil ||
+          (analise.tipoImovel === 'EQUIPAMENTO_CT'
+            ? 'INVESTIMENTO_EQUIPAMENTOS'
+            : analise.tipoImovel === 'MANUTENCAO_ESTRUTURA'
+            ? 'EQUIPAMENTOS_MANUTENCAO'
+            : 'CAPEX_IMOBILIZADO');
+        transacaoCriada = await prisma.transacaoFinanceira
+          .create({
+            data: {
+              tipo: 'SAIDA',
+              categoria: categoriaLancamento,
+              descricao: `${analise.nome}${
+                analise.custosTransacaoDetalhados.totalCustosTransacaoRs > 0
+                  ? ` (+ Custos/Taxas/Instalação: R$ ${analise.custosTransacaoDetalhados.totalCustosTransacaoRs.toFixed(2)})`
+                  : ''
+              }`,
+              valor: analise.custoTotalAquisicao,
+              data: analise.dataAquisicao ? new Date(analise.dataAquisicao + 'T12:00:00') : new Date(),
+              metodoPagamento: body.metodoPagamento || 'PIX',
+              status: 'CONFIRMADO',
+              registradoPor: body.registradoPor || 'Mestre / Gestor Financeiro',
+              observacao:
+                analise.observacoes ||
+                `Ativo/Equipamento registrado • Valor Líquido Atual: R$ ${analise.valorLiquidoAtualEstimado.toFixed(2)} • Taxa Depreciação: ${analise.taxaDepreciacaoAnualPct}% a.a.`,
+            },
+          })
+          .catch(() => null);
+      }
+
+      await logSystemEvent(
+        'INFO',
+        'PATRIMONIO_IMOVEL',
+        `Ativo/Equipamento registrado: ${analise.nome} | Custo Total: R$ ${analise.custoTotalAquisicao.toFixed(2)} | Valor Líquido Atual: R$ ${analise.valorLiquidoAtualEstimado.toFixed(2)} | Desvalorização Acumulada: R$ ${analise.desvalorizacaoAcumuladaRs.toFixed(2)} (${analise.desvalorizacaoAcumuladaPct}%)`
+      );
+
+      return res.status(201).json({
+        ok: true,
+        mensagem:
+          'Ativo/Equipamento registrado na gestão patrimonial e sincronizado com o painel financeiro!',
+        analise,
+        transacaoCriada,
+        portfolio: getConsolidatedRealEstatePortfolio(),
+      });
+    } catch (error) {
+      console.error('Erro ao salvar imóvel no patrimônio:', error);
+      return res.status(500).json({ erro: 'Erro ao registrar imóvel no sistema patrimonial.' });
+    }
+  });
+
+  app.delete('/api/admin/patrimonio/imoveis/:id', async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const listaAtual = loadStoredRealEstateAssets();
+      const filtrada = listaAtual.filter((i) => i.id !== id);
+      saveStoredRealEstateAssets(filtrada);
+      return res.json({
+        ok: true,
+        mensagem: 'Imóvel removido do cálculo patrimonial.',
+        portfolio: getConsolidatedRealEstatePortfolio(),
+      });
+    } catch (error) {
+      console.error('Erro ao remover imóvel:', error);
+      return res.status(500).json({ erro: 'Erro ao remover imóvel.' });
     }
   });
 
@@ -1435,7 +1804,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
       const inicioDia = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 0, 0, 0, 0);
       const fimDia = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 23, 59, 59, 999);
 
-      const [alunos, presencasDia] = await Promise.all([
+      const [alunos, presencasDia, historicoMap] = await Promise.all([
         prisma.aluno.findMany({
           orderBy: { nome: 'asc' },
         }),
@@ -1445,6 +1814,7 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
           },
           orderBy: { criadoEm: 'desc' },
         }),
+        buildCheckinHistoryMapForStudents(prisma),
       ]);
 
       const mapaPresencaPorAluno = new Map<string, any>();
@@ -1459,10 +1829,29 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
 
       for (const aluno of alunos) {
         const reg = mapaPresencaPorAluno.get(aluno.id);
+        const infoCheckinHoje = reg ? historicoMap.porCheckinId.get(reg.id) : null;
+        const infoAlunoHist = historicoMap.porAlunoId.get(aluno.id);
+        const totalAcessos = infoCheckinHoje
+          ? infoCheckinHoje.totalAcessosAluno
+          : infoAlunoHist?.totalAcessos || 0;
+        const isPrimeiroCheckin = infoCheckinHoje
+          ? infoCheckinHoje.isPrimeiroCheckin
+          : Boolean(infoAlunoHist?.isEstreanteNoPrimeiroAcesso && reg);
+        const tagPerfilAcesso = reg
+          ? isPrimeiroCheckin
+            ? 'Fez seu primeiro check-in'
+            : 'Check-in recorrente'
+          : totalAcessos === 0
+          ? 'Estreante (0 check-ins anteriores)'
+          : totalAcessos === 1
+          ? 'Fez seu primeiro check-in'
+          : 'Check-in recorrente';
+
         const item = {
           id: aluno.id,
           nome: aluno.nome,
           cpf: aluno.cpf,
+          matricula: buildStudentMatricula(aluno),
           telefone: aluno.telefone,
           plano: aluno.plano || '2x na semana',
           prajied: aluno.prajied || 'Branco',
@@ -1474,6 +1863,18 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
             ? new Date(reg.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
             : null,
           shift: reg?.shift || null,
+          isPrimeiroCheckin,
+          tagPerfilAcesso,
+          totalAcessos,
+          numeroAcessoHoje: infoCheckinHoje?.numeroAcesso || totalAcessos,
+          checkinsAnterioresCount: infoCheckinHoje
+            ? infoCheckinHoje.checkinsAnterioresCount
+            : Math.max(0, totalAcessos - (reg ? 1 : 0)),
+          dataPrimeiroCheckin: infoCheckinHoje?.dataPrimeiroCheckin || infoAlunoHist?.dataPrimeiroCheckin || null,
+          dataUltimoCheckin: infoAlunoHist?.dataUltimoCheckin || null,
+          alertaOperacionalAcolhimento: isPrimeiroCheckin
+            ? 'Estreante na unidade: realizar acolhimento inicial, apresentação do espaço e acompanhamento de entrada.'
+            : null,
         };
 
         if (reg && reg.status === 'PRESENTE') {
@@ -1543,10 +1944,20 @@ export function registerAddonRoutes(app: Express, prisma: PrismaClient) {
       }
 
       const gamificacao = await evaluateStudentGamification(prisma, alunoId).catch(() => null);
+      const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+        alunoId,
+        currentCheckinId: registro.id,
+        currentCheckinDate: registro.criadoEm || registro.data,
+      });
 
       res.json({
         ok: true,
-        mensagem: 'Presença confirmada na chamada diária!',
+        isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+        tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+        perfilAcesso,
+        mensagem: perfilAcesso.isPrimeiroCheckin
+          ? '🌟 Fez seu primeiro check-in! Presença de estreante confirmada na chamada diária!'
+          : `Presença confirmada na chamada diária (${perfilAcesso.resumoClassificacao})!`,
         registro,
         gamificacao,
       });

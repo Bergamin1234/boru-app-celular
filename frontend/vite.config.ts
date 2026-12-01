@@ -3,6 +3,14 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -21,7 +29,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api/, /^\/\.well-known/],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/boru-api-fhdn\.onrender\.com\/api\/.*/i,
+            urlPattern: /\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'boru-api-cache',

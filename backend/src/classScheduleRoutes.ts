@@ -1,6 +1,16 @@
 import { Express, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { evaluateStudentGamification } from './gamificationService';
+import {
+  evaluateCheckinAccessProfile,
+  buildCheckinHistoryMapForStudents,
+  buildStudentMatricula,
+} from './firstCheckinService';
+import {
+  formatClassEventScheduleTime,
+  getDayBounds,
+  inferTrainingShift,
+} from './utils/sharedHelpers';
 
 // Grade horária oficial real do CT Borü (Mestre Felipe Ferreira Pontes)
 const GRADE_OFICIAL_POR_DIA: Record<number, Array<{ horario: string; horaFim: string; titulo: string; modalidade: string; professor: string; capacidade: number }>> = {
@@ -16,6 +26,7 @@ const GRADE_OFICIAL_POR_DIA: Record<number, Array<{ horario: string; horaFim: st
     { horario: '15:00', horaFim: '16:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
     { horario: '19:00', horaFim: '20:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
     { horario: '20:00', horaFim: '21:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
+    { horario: '21:00', horaFim: '22:00', titulo: 'MMA - Mixed Martial Arts', modalidade: 'MMA', professor: 'Felipe Borü & Marcos Marcelo', capacidade: 25 },
     { horario: '22:30', horaFim: '23:30', titulo: 'Muay Thai Corujão', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 20 },
   ],
   // Quarta-feira (3)
@@ -30,6 +41,7 @@ const GRADE_OFICIAL_POR_DIA: Record<number, Array<{ horario: string; horaFim: st
     { horario: '15:00', horaFim: '16:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
     { horario: '19:00', horaFim: '20:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
     { horario: '20:00', horaFim: '21:00', titulo: 'Muay Thai', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 25 },
+    { horario: '21:00', horaFim: '22:00', titulo: 'MMA - Mixed Martial Arts', modalidade: 'MMA', professor: 'Felipe Borü & Marcos Marcelo', capacidade: 25 },
     { horario: '22:30', horaFim: '23:30', titulo: 'Muay Thai Corujão', modalidade: 'Muay Thai', professor: 'Felipe Borü', capacidade: 20 },
   ],
   // Sexta-feira (5)
@@ -78,8 +90,38 @@ export async function ensureMonthClassesCreated(prisma: PrismaClient, ano: numbe
       }
     });
 
-    // Se já existirem aulas oficiais para este mês, não duplica
-    if (count > 0) return;
+    // Se já existirem aulas oficiais para este mês, garante que as turmas de MMA (Terça e Quinta às 21h) existam
+    if (count > 0) {
+      const mmaCount = await prisma.eventoDeAula.count({
+        where: {
+          dataInicio: { gte: dataInicioMes, lte: dataFimMes },
+          modalidade: 'MMA'
+        }
+      });
+      if (mmaCount === 0) {
+        const diasNoMesMma = new Date(ano, mes, 0).getDate();
+        const mmaEventos: any[] = [];
+        for (let dia = 1; dia <= diasNoMesMma; dia++) {
+          const dataDia = new Date(ano, mes - 1, dia);
+          const diaDaSemana = dataDia.getDay();
+          if (diaDaSemana === 2 || diaDaSemana === 4) {
+            mmaEventos.push({
+              titulo: 'MMA - Mixed Martial Arts',
+              dataInicio: new Date(ano, mes - 1, dia, 21, 0, 0, 0),
+              dataFim: new Date(ano, mes - 1, dia, 22, 0, 0, 0),
+              cancelada: false,
+              professorNome: 'Felipe Borü & Marcos Marcelo',
+              modalidade: 'MMA',
+              capacidade: 25
+            });
+          }
+        }
+        if (mmaEventos.length > 0) {
+          await prisma.eventoDeAula.createMany({ data: mmaEventos });
+        }
+      }
+      return;
+    }
 
     const diasNoMes = new Date(ano, mes, 0).getDate();
     const eventosParaCriar: any[] = [];
@@ -155,10 +197,13 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
         orderBy: { dataInicio: 'asc' }
       });
 
-      // Busca agendamentos experimentais (leads) do mês
-      const experimentais = await prisma.agendamentoExperimental.findMany({
-        orderBy: { criadoEm: 'desc' }
-      });
+      // Busca agendamentos experimentais (leads) do mês e mapa de histórico de check-ins
+      const [experimentais, historicoMap] = await Promise.all([
+        prisma.agendamentoExperimental.findMany({
+          orderBy: { criadoEm: 'desc' }
+        }),
+        buildCheckinHistoryMapForStudents(prisma),
+      ]);
 
       // Agrupa por data (YYYY-MM-DD)
       const mapaPorDia: Record<string, any[]> = {};
@@ -170,12 +215,14 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
       }
 
       eventos.forEach(ev => {
-        const d = new Date(ev.dataInicio);
-        const dataIso = d.toISOString().split('T')[0];
-        const horaStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        const horaCurta = d.getMinutes() > 0 ? `${d.getHours()}h${d.getMinutes()}` : `${d.getHours()}h`;
-        const profCurto = ev.professorNome ? ev.professorNome.split(' ')[0] : 'Felipe';
-        const horarioFormatado = `${horaCurta} ${profCurto}`;
+        const {
+          dateObj: d,
+          dataIso,
+          horaStr,
+          horaCurta,
+          horarioFormatado: baseHorarioFormatado,
+        } = formatClassEventScheduleTime(ev.dataInicio, ev.professorNome);
+        const horarioFormatado = ev.modalidade === 'MMA' ? `${horaCurta} MMA (Felipe & Marcos)` : baseHorarioFormatado;
 
         // Alunos agendados / presentes
         const alunosValidos = ev.agendamentos.filter(a => a.status === 'AGENDADO' || a.status === 'PRESENTE');
@@ -216,16 +263,35 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
           meuCheckin: meuCheckin ? {
             id: meuCheckin.id,
             status: meuCheckin.status, // AGENDADO, PRESENTE, FALTA, DOENCA
-            data: meuCheckin.data
+            data: meuCheckin.data,
+            isPrimeiroCheckin: historicoMap.porCheckinId.get(meuCheckin.id)?.isPrimeiroCheckin || false,
+            tagPerfilAcesso: historicoMap.porCheckinId.get(meuCheckin.id)?.tagPerfilAcesso || 'Check-in recorrente',
+            numeroAcesso: historicoMap.porCheckinId.get(meuCheckin.id)?.numeroAcesso || 1,
+            totalAcessos: historicoMap.porCheckinId.get(meuCheckin.id)?.totalAcessosAluno || 1,
           } : null,
-          alunosAgendados: alunosValidos.map(a => ({
-            id: a.aluno.id,
-            nome: a.aluno.nome,
-            prajied: a.aluno.prajied,
-            telefone: a.aluno.telefone,
-            status: a.status,
-            presencaId: a.id
-          })),
+          alunosAgendados: alunosValidos.map(a => {
+            const infoCheckin = historicoMap.porCheckinId.get(a.id);
+            const infoAluno = historicoMap.porAlunoId.get(a.aluno.id);
+            const isPrimeiro = infoCheckin
+              ? infoCheckin.isPrimeiroCheckin
+              : Boolean(infoAluno?.isEstreanteNoPrimeiroAcesso);
+            return {
+              id: a.aluno.id,
+              nome: a.aluno.nome,
+              prajied: a.aluno.prajied,
+              telefone: a.aluno.telefone,
+              status: a.status,
+              presencaId: a.id,
+              isPrimeiroCheckin: isPrimeiro,
+              tagPerfilAcesso: isPrimeiro ? 'Fez seu primeiro check-in' : 'Check-in recorrente',
+              numeroAcesso: infoCheckin?.numeroAcesso || infoAluno?.totalAcessos || 1,
+              totalAcessos: infoCheckin?.totalAcessosAluno || infoAluno?.totalAcessos || 1,
+              dataPrimeiroCheckin: infoCheckin?.dataPrimeiroCheckin || infoAluno?.dataPrimeiroCheckin || null,
+              alertaOperacionalAcolhimento: isPrimeiro
+                ? 'Estreante na unidade: acolhimento inicial e apresentação do tatame'
+                : null,
+            };
+          }),
           leadsExp: leadsDoHorario.map(l => ({
             id: l.id,
             nome: l.nome,
@@ -264,8 +330,7 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
     try {
       await ensureMonthClassesCreated(prisma, ano, mes);
 
-      const inicioDia = new Date(ano, mes - 1, dia, 0, 0, 0, 0);
-      const fimDia = new Date(ano, mes - 1, dia, 23, 59, 59, 999);
+      const { inicioDia, fimDia } = getDayBounds(agora);
 
       const eventos = await prisma.eventoDeAula.findMany({
         where: {
@@ -282,11 +347,11 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
       });
 
       const aulasFormatadas = eventos.map(ev => {
-        const d = new Date(ev.dataInicio);
-        const horaStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        const horaCurta = d.getMinutes() > 0 ? `${d.getHours()}h${d.getMinutes()}` : `${d.getHours()}h`;
-        const profCurto = ev.professorNome ? ev.professorNome.split(' ')[0] : 'Felipe';
-        const horarioFormatado = `${horaCurta} ${profCurto}`;
+        const { horaStr, horaCurta, horarioFormatado: baseHorarioFormatado } = formatClassEventScheduleTime(
+          ev.dataInicio,
+          ev.professorNome
+        );
+        const horarioFormatado = ev.modalidade === 'MMA' ? `${horaCurta} MMA (Felipe & Marcos)` : baseHorarioFormatado;
 
         const totalAgendados = ev.agendamentos.length;
         const capacidade = ev.capacidade || 25;
@@ -373,8 +438,7 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
       }
 
       const dataAula = new Date(evento.dataInicio);
-      const horaAula = dataAula.getHours();
-      const turnoInferido = shift || (horaAula < 12 ? 'MANHA' : horaAula < 18 ? 'TARDE' : 'NOITE');
+      const turnoInferido = inferTrainingShift(dataAula, shift);
 
       const checkin = await prisma.agendamentoPresenca.create({
         data: {
@@ -386,11 +450,21 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
         }
       });
 
-      // Avalia gamificação em background
+      // Avalia gamificação em background e perfil de 1º check-in vs recorrente
       evaluateStudentGamification(prisma, alunoId).catch(() => null);
+      const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+        alunoId,
+        currentCheckinId: checkin.id,
+        currentCheckinDate: checkin.criadoEm || checkin.data,
+      });
 
       res.status(201).json({
-        mensagem: 'Check-in confirmado com sucesso! Seu lugar está reservado.',
+        isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+        tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+        perfilAcesso,
+        mensagem: perfilAcesso.isPrimeiroCheckin
+          ? '🌟 Fez seu primeiro check-in! Seu lugar está reservado e nossa equipe fará seu acolhimento inicial no tatame.'
+          : `Check-in recorrente (#${perfilAcesso.totalAcessos}) confirmado com sucesso! Seu lugar está reservado.`,
         checkin
       });
     } catch (error) {
@@ -555,7 +629,21 @@ export function registerClassScheduleRoutes(app: Express, prisma: PrismaClient) 
         }
       }
 
-      res.json({ mensagem: 'Presença atualizada com sucesso!', registro });
+      const perfilAcesso = await evaluateCheckinAccessProfile(prisma, {
+        alunoId,
+        currentCheckinId: registro.id,
+        currentCheckinDate: registro.criadoEm || registro.data,
+      });
+
+      res.json({
+        isPrimeiroCheckin: perfilAcesso.isPrimeiroCheckin,
+        tagPerfilAcesso: perfilAcesso.tagPerfilAcesso,
+        perfilAcesso,
+        mensagem: perfilAcesso.isPrimeiroCheckin
+          ? '🌟 Fez seu primeiro check-in! Presença de estreante confirmada no tatame!'
+          : `Presença atualizada com sucesso (${perfilAcesso.resumoClassificacao})!`,
+        registro,
+      });
     } catch (error) {
       console.error('Erro ao marcar presença na aula:', error);
       res.status(500).json({ erro: 'Erro ao registrar presença.' });

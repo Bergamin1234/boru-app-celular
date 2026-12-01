@@ -1,17 +1,19 @@
 import axios from 'axios';
 
-const defaultApiUrl =
-  typeof window !== 'undefined' && window.location.hostname === 'localhost'
-    ? 'http://localhost:3001/api'
-    : 'https://boru-api-fhdn.onrender.com/api';
-
-const rawApiUrl = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(
+// Em produção na Vercel (Services Mode) e em `vercel dev`, `/api/(.*)` é roteado
+// automaticamente para o serviço `backend` no mesmo domínio.
+// Caso deseje apontar para uma API externa (ex: Render), defina VITE_API_URL.
+const rawApiUrl = (import.meta.env.VITE_API_URL || '/api').replace(
   'boru-api-lkdn.onrender.com',
   'boru-api-fhdn.onrender.com'
 );
 
+const normalizedBaseUrl = rawApiUrl.endsWith('/api')
+  ? rawApiUrl
+  : `${rawApiUrl.replace(/\/$/, '')}/api`;
+
 const api = axios.create({
-  baseURL: rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl.replace(/\/$/, '')}/api`
+  baseURL: normalizedBaseUrl,
 });
 
 export const publicApi = {
