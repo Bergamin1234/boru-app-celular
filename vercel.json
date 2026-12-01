@@ -5,11 +5,13 @@
       "root": "backend",
       "framework": "express",
       "entrypoint": "src/server.ts",
+      "installCommand": "npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000",
       "buildCommand": "npx prisma generate"
     },
     "frontend": {
       "root": "frontend",
       "framework": "vite",
+      "installCommand": "npm install --no-audit --no-fund --fetch-retries=5",
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
       "rewrites": [
