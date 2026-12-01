@@ -24,8 +24,21 @@ export const publicApi = {
   getTodayClasses: (params?: { alunoId?: string }) => api.get('/aulas/hoje', { params }),
   quickCheckIn: (data: { cpf?: string; senha?: string; alunoId?: string; shift?: string; eventoId?: string; horario?: string }) =>
     api.post('/quick-checkin', data),
+  verifyCheckinProfile: (data: {
+    alunoId?: string;
+    cpf?: string;
+    nome?: string;
+    matricula?: string;
+    checkinsAnterioresCount?: number | string;
+    dataUltimoAcesso?: string;
+    dataPrimeiroCheckin?: string;
+    registroAtualDataHora?: string;
+    modoEntradaManualSemBanco?: boolean;
+  }) => api.post('/checkin/verificar-perfil', data),
   uploadFile: (data: { fileName: string; mimeType: string; base64Data: string; folder?: string }) =>
-    api.post('/upload', data)
+    api.post('/upload', data),
+  getPartners: () => api.get('/parceiros'),
+  trackPartnerClick: (id: string) => api.post(`/parceiros/${id}/clique`),
 };
 
 export const adminApi = {
@@ -109,15 +122,45 @@ export const adminApi = {
   deleteFinancialTransaction: (id: string) =>
     api.delete(`/admin/financeiro/transacoes/${id}`),
 
+  // Módulo Adicional: Gestão e Desvalorização de Imóveis (Patrimônio Líquido)
+  getRealEstatePortfolio: (caixaOperacional?: number) =>
+    api.get('/admin/patrimonio/imoveis', {
+      params: caixaOperacional !== undefined ? { caixaOperacional } : undefined,
+    }),
+  simulateRealEstateDepreciation: (data: unknown) =>
+    api.post('/admin/patrimonio/imoveis/simular', data),
+  saveRealEstateAsset: (data: unknown) =>
+    api.post('/admin/patrimonio/imoveis', data),
+  deleteRealEstateAsset: (id: string) =>
+    api.delete(`/admin/patrimonio/imoveis/${id}`),
+
   // Módulo 6: Split-List de Chamada Diária
   getSplitDailyRollCall: (data?: string) =>
     api.get('/admin/chamada-diaria', { params: data ? { data } : undefined }),
   markExpressDailyRollCall: (data: { alunoId: string; professorId?: string; data?: string; status?: string }) =>
     api.post('/admin/chamada-diaria/marcar', data),
+  verifyCheckinProfile: (data: {
+    alunoId?: string;
+    cpf?: string;
+    nome?: string;
+    matricula?: string;
+    checkinsAnterioresCount?: number | string;
+    dataUltimoAcesso?: string;
+    dataPrimeiroCheckin?: string;
+    registroAtualDataHora?: string;
+    modoEntradaManualSemBanco?: boolean;
+  }) => api.post('/checkin/verificar-perfil', data),
 
   // Upload de Arquivo Local (Storage Real)
   uploadFile: (data: { fileName: string; mimeType: string; base64Data: string; folder?: string }) =>
     api.post('/upload', data),
+
+  // Módulo de Monetização, Parceiros & Patrocinadores + Google Ads
+  getAdminPartners: () => api.get('/admin/parceiros'),
+  createPartner: (data: unknown) => api.post('/admin/parceiros', data),
+  updatePartner: (id: string, data: unknown) => api.patch(`/admin/parceiros/${id}`, data),
+  deletePartner: (id: string) => api.delete(`/admin/parceiros/${id}`),
+  saveGoogleAdsConfig: (data: unknown) => api.put('/admin/parceiros/ads-config', data),
 
   // Módulo 7: Gamificação ("Trilha do Nak Muay")
   getGamificationConfig: () => api.get('/admin/gamificacao/config'),

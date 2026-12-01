@@ -14,89 +14,41 @@ import { Student360Modal } from '../components/Student360Modal';
 import { AdminStoreRedemptionsTab } from '../components/AdminStoreRedemptionsTab';
 import { InteractiveCombatCalendar } from '../components/InteractiveCombatCalendar';
 import { BoruAiAutonomousTab } from '../components/BoruAiAutonomousTab';
+import { FirstCheckinIdentificationBanner } from '../components/FirstCheckinIdentificationBanner';
+import { AdminPartnersTab } from '../components/AdminPartnersTab';
+import { ManagementReportModal } from '../components/ManagementReportModal';
+import {
+  exportGovernanceWorkbookXlsx,
+  exportStudentsAnalyticsXlsx,
+  exportLeadsAnalyticsXlsx,
+} from '../utils/exportGovernanceUtils';
+import {
+  formatarCpfInput,
+  formatarWhatsUrl,
+  GRADUACOES_POR_MODALIDADE as graduacoesPorModalidade,
+  isDiariaOuConvenio,
+  OPCOES_TEMPO_DOCENCIA as opcoesTempoDocencia,
+  shiftMonthYear,
+  TEMPOS_DE_AULA as temposDeAula,
+} from '../utils/sharedFormatters';
 
-const graduacoesPorModalidade: Record<string, string[]> = {
-  'Muay Thai': [
-    'Prajied Branco',
-    'Prajied Branco e Amarelo',
-    'Prajied Amarelo',
-    'Prajied Amarelo e Branco Ponta',
-    'Prajied Laranja',
-    'Prajied Verde',
-    'Prajied Azul Claro',
-    'Prajied Azul Escuro',
-    'Prajied Azul Escuro e Preto',
-    'Prajied Marrom',
-    'Prajied Vermelho',
-    'Prajied Vermelho e Preto',
-    'Prajied Preto'
-  ],
-  'Jiu-Jitsu': [
-    'Faixa Branca',
-    'Faixa Azul',
-    'Faixa Roxa',
-    'Faixa Marrom',
-    'Faixa Preta 1º Grau',
-    'Faixa Preta 2º Grau',
-    'Faixa Preta 3º Grau',
-    'Faixa Coral (Vermelha e Preta)',
-    'Faixa Vermelha'
-  ],
-  'Taekwondo': [
-    'Faixa Branca',
-    'Faixa Amarela',
-    'Faixa Verde',
-    'Faixa Azul',
-    'Faixa Vermelha',
-    'Faixa Ponta Preta',
-    'Faixa Preta 1º Dan',
-    'Faixa Preta 2º Dan',
-    'Faixa Preta 3º Dan',
-    'Faixa Preta 4º Dan',
-    'Faixa Preta 5º Dan'
-  ],
-  'Boxe': [
-    'Sem faixa (Graduação por experiência e cartel)',
-    '1 a 3 anos de prática',
-    '3 a 5 anos de prática',
-    '5 a 10 anos de prática',
-    'Mais de 10 anos / Veterano',
-    'Ex-Atleta Profissional'
-  ],
-  'MMA': [
-    'Sem faixa (Graduação por experiência e cartel)',
-    '1 a 3 anos de prática',
-    '3 a 5 anos de prática',
-    '5 a 10 anos de prática',
-    'Mais de 10 anos / Veterano',
-    'Ex-Atleta Profissional'
-  ],
-  '[DEV-SYSTEM]': [
-    'Desenvolvedor do Sistema [DEV-SYSTEM]',
-    'Arquiteto & Engenheiro de Software Full-Stack',
-    'Tech Lead & DevOps / Cloud',
-    'Administrador Técnico do Sistema',
-    'Segurança & Infraestrutura de TI'
-  ],
-  'Administração Geral': [
-    'Gestão Operacional & Financeira',
-    'Diretoria & Coordenação Geral',
-    'Supervisão & Atendimento',
-    'Financeiro & Contabilidade'
-  ]
-};
+const ATENDENTE_ALLOWED_TABS = new Set([
+  'agendamentos',
+  'alunos',
+  'chamada_diaria',
+  'calendario_geral',
+  'presencas',
+  'ocupacao',
+  'avisos',
+  'resgates_loja',
+]);
 
-const temposDeAula = ['45 min', '60 min', '75 min', '90 min', '120 min'];
-const opcoesTempoDocencia = [
-  'Iniciando docência (menos de 1 ano)',
-  '1 a 3 anos dando aulas',
-  '3 a 5 anos dando aulas',
-  '5 a 10 anos lecionando',
-  'Mais de 10 anos como professor / Mestre'
-];
-
-export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?: 'PROFESSOR' | 'ADMIN' }) {
-  const [modoLogin, setModoLogin] = useState<'PROFESSOR' | 'ADMIN'>(modoInicial);
+export default function AdminDashboard({
+  modoInicial = 'ADMIN',
+}: {
+  modoInicial?: 'PROFESSOR' | 'ATENDENTE' | 'ADMIN';
+}) {
+  const [modoLogin, setModoLogin] = useState<'PROFESSOR' | 'ATENDENTE' | 'ADMIN'>(modoInicial);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [usuarioLogado, setUsuarioLogado] = useState<any>(null);
   const [loginInput, setLoginInput] = useState('');
@@ -106,10 +58,14 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   const [mostrarSenhaEditarProf, setMostrarSenhaEditarProf] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
 
+  const isAtendente = usuarioLogado?.cargo === 'ATENDENTE';
+
   useEffect(() => {
     setModoLogin(modoInicial);
     if (modoInicial === 'PROFESSOR') {
       setAbaAtiva('chamada_diaria');
+    } else if (modoInicial === 'ATENDENTE') {
+      setAbaAtiva('alunos');
     }
   }, [modoInicial]);
   
@@ -141,6 +97,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
 
   // Filtros e lote em Chamada & Presenças
   const [filtroChamada, setFiltroChamada] = useState<'TODOS' | 'PRESENTE' | 'FALTA' | 'DOENCA' | 'AGENDADO'>('TODOS');
+  const [filtroPerfilCheckin, setFiltroPerfilCheckin] = useState<'TODOS' | 'PRIMEIRO_CHECKIN' | 'RECORRENTE'>('TODOS');
   const [buscaPresenca, setBuscaPresenca] = useState('');
   const [selecionadosLote, setSelecionadosLote] = useState<string[]>([]);
   const [loteLoading, setLoteLoading] = useState(false);
@@ -183,7 +140,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
 
   // Modal Novo Aluno
   const [showModal, setShowModal] = useState(false);
-  const [novoAluno, setNovoAluno] = useState({ nome: '', cpf: '', email: '', telefone: '', plano: '2x na semana', is_bolsista: false });
+  const [novoAluno, setNovoAluno] = useState({ nome: '', cpf: '', email: '', telefone: '', modalidade: 'Muay Thai', plano: '2x na semana', is_bolsista: false });
 
   // Modal Baixa Manual com DatePicker (Módulo 5)
   const [alunoBaixaModal, setAlunoBaixaModal] = useState<any>(null);
@@ -228,6 +185,42 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   const [showModalGaleria, setShowModalGaleria] = useState(false);
   const [fotosGaleria, setFotosGaleria] = useState<any[]>([]);
   const [carregandoGaleria, setCarregandoGaleria] = useState(false);
+  const [showManagementReportModal, setShowManagementReportModal] = useState(false);
+  const [exportingQuickXlsx, setExportingQuickXlsx] = useState(false);
+
+  const exportarExcelCompleto1Clique = async () => {
+    setExportingQuickXlsx(true);
+    try {
+      let transacoesFin: any[] = [];
+      let registrosFin: any[] = [];
+      try {
+        const finRes = await adminApi.getFinancialDashboard({
+          mes: new Date().getMonth() + 1,
+          ano: new Date().getFullYear(),
+        });
+        transacoesFin = finRes.data?.transacoes || [];
+        registrosFin = finRes.data?.registros || [];
+      } catch (_e) {}
+
+      exportGovernanceWorkbookXlsx({
+        alunos,
+        metricas,
+        transacoesFinanceiras: transacoesFin,
+        registrosFinanceiros: registrosFin,
+        presencas,
+        agendamentosExperimentais: agendamentos,
+        professores,
+        emitidoPor: usuarioLogado?.nome || 'Administração CT Borü',
+        filtros: {
+          periodo: 'TUDO',
+          statusAluno: 'TODOS',
+          modalidade: 'TODAS',
+        },
+      });
+    } finally {
+      setExportingQuickXlsx(false);
+    }
+  };
   const [salvandoFotoGaleria, setSalvandoFotoGaleria] = useState(false);
   const [novaFotoGaleria, setNovaFotoGaleria] = useState({
     url: '',
@@ -303,17 +296,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
     return { cpf, modalidade, professor };
   };
 
-  const formatarCpfInput = (val: string) => {
-    const raw = val.replace(/\D/g, '').slice(0, 11);
-    if (raw.length <= 3) return raw;
-    if (raw.length <= 6) return `${raw.slice(0, 3)}.${raw.slice(3)}`;
-    if (raw.length <= 9) return `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6)}`;
-    return `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6, 9)}-${raw.slice(9, 11)}`;
-  };
-
   const handlePlanoMatriculaChange = (novoPlano: string) => {
     let valorSugerido = '130';
-    if (novoPlano === '3x na semana') valorSugerido = '160';
+    if (novoPlano.includes('MMA')) valorSugerido = '250';
+    else if (novoPlano === '3x na semana') valorSugerido = '160';
+    else if (novoPlano === '5x na semana') valorSugerido = '200';
     else if (novoPlano === 'Todos os Horários') valorSugerido = '280';
     else if (novoPlano === 'Diária') valorSugerido = '40';
     else if (novoPlano === 'Wellhub' || novoPlano === 'TotalPass') valorSugerido = '0';
@@ -321,6 +308,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
     setFormMatricula(prev => ({
       ...prev,
       plano: novoPlano,
+      modalidade: novoPlano.includes('MMA') ? 'MMA' : prev.modalidade,
       valorMensalidade: valorSugerido
     }));
   };
@@ -433,6 +421,12 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
     }
   };
 
+  useEffect(() => {
+    if (isAtendente && !ATENDENTE_ALLOWED_TABS.has(abaAtiva)) {
+      setAbaAtiva('alunos');
+    }
+  }, [isAtendente, abaAtiva]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -443,7 +437,9 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
       });
       const user = response.data.usuario;
       setUsuarioLogado(user);
-      if (user?.cargo !== 'ADMIN' || modoLogin === 'PROFESSOR') {
+      if (user?.cargo === 'ATENDENTE' || modoLogin === 'ATENDENTE') {
+        setAbaAtiva('alunos');
+      } else if (user?.cargo !== 'ADMIN' || modoLogin === 'PROFESSOR') {
         setAbaAtiva('chamada_diaria');
       } else {
         setAbaAtiva('alunos');
@@ -457,12 +453,12 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   };
 
   // ==========================================
-  // PROFESSORES (Exclusivo Admin)
+  // PROFESSORES / EQUIPE (Exclusivo Admin)
   // ==========================================
   const criarProfessor = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (novoProfessor.cargo === 'PROFESSOR' && !novoProfessor.cpf) {
-      alert('O CPF do professor é obrigatório para que ele possa acessar o sistema.');
+    if ((novoProfessor.cargo === 'PROFESSOR' || novoProfessor.cargo === 'ATENDENTE') && !novoProfessor.cpf) {
+      alert(`O CPF do ${novoProfessor.cargo === 'ATENDENTE' ? 'atendente' : 'professor'} é obrigatório para que ele possa acessar o sistema.`);
       return;
     }
     try {
@@ -744,7 +740,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
       alert(`Aluno criado com sucesso!\n\nSenha temporária gerada: ${response.data.senhaTemporaria}\n(Envie isso para o aluno acessar o portal)`);
       carregarDashboard();
       setShowModal(false);
-      setNovoAluno({ nome: '', cpf: '', email: '', telefone: '', plano: '2x na semana', is_bolsista: false });
+      setNovoAluno({ nome: '', cpf: '', email: '', telefone: '', modalidade: 'Muay Thai', plano: '2x na semana', is_bolsista: false });
     } catch (error: any) {
       alert(error.response?.data?.erro || 'Erro ao criar aluno.');
     }
@@ -821,12 +817,6 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
     }
   };
 
-  const isDiariaOuConvenio = (plano?: string) => {
-    if (!plano) return false;
-    const p = plano.toLowerCase();
-    return p.includes('diária') || p.includes('diaria') || p.includes('wellhub') || p.includes('totalpass') || p.includes('gympass');
-  };
-
   const atualizarPlanoAluno = async (alunoId: string, plano: string) => {
     try {
       await adminApi.updateStudent(alunoId, { plano });
@@ -835,15 +825,6 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
     } catch (error: any) {
       alert(error.response?.data?.erro || 'Erro ao atualizar plano do aluno.');
     }
-  };
-
-  const formatarWhatsUrl = (telefone: string, mensagem: string) => {
-    let limpo = (telefone || '').replace(/\D/g, '');
-    if (!limpo) return '#';
-    if (!limpo.startsWith('55') && (limpo.length === 10 || limpo.length === 11)) {
-      limpo = '55' + limpo;
-    }
-    return `https://wa.me/${limpo}?text=${encodeURIComponent(mensagem)}`;
   };
 
   const handleCobrar = (aluno: any) => {
@@ -894,15 +875,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   };
 
   const mudarMesCalendario = (delta: number) => {
-    let novoMes = mesCalendario + delta;
-    let novoAno = anoCalendario;
-    if (novoMes > 12) {
-      novoMes = 1;
-      novoAno += 1;
-    } else if (novoMes < 1) {
-      novoMes = 12;
-      novoAno -= 1;
-    }
+    const { mes: novoMes, ano: novoAno } = shiftMonthYear(mesCalendario, anoCalendario, delta);
     setMesCalendario(novoMes);
     setAnoCalendario(novoAno);
     if (alunoSelecionado) {
@@ -1033,15 +1006,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   };
 
   const mudarMesFrequenciaGeral = (delta: number) => {
-    let novoMes = mesFrequenciaGeral + delta;
-    let novoAno = anoFrequenciaGeral;
-    if (novoMes > 12) {
-      novoMes = 1;
-      novoAno += 1;
-    } else if (novoMes < 1) {
-      novoMes = 12;
-      novoAno -= 1;
-    }
+    const { mes: novoMes, ano: novoAno } = shiftMonthYear(
+      mesFrequenciaGeral,
+      anoFrequenciaGeral,
+      delta
+    );
     setMesFrequenciaGeral(novoMes);
     setAnoFrequenciaGeral(novoAno);
     carregarFrequenciaGeral(novoMes, novoAno);
@@ -1210,38 +1179,51 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
   };
 
   // ==========================================
-  // TELA DE LOGIN DO ADMIN / PROFESSOR
+  // TELA DE LOGIN DO ADMIN / ATENDIMENTO / PROFESSOR
   // ==========================================
   if (!isLoggedIn) {
     const isModoProf = modoLogin === 'PROFESSOR';
+    const isModoAtend = modoLogin === 'ATENDENTE';
     return (
       <div className="fixed inset-0 bg-[#0B0B0C]/85 backdrop-blur-[2px] flex items-center justify-center z-[9999] px-4 relative overflow-hidden">
         <div className="bg-[#141416]/95 backdrop-blur-md border border-zinc-800 p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl relative z-10">
-          {/* SELETOR DE MODO (PROFESSOR vs ADMINISTRADOR) */}
-          <div className="grid grid-cols-2 gap-1.5 bg-[#0E0E11] p-1.5 rounded-2xl border border-zinc-800 mb-5">
+          {/* SELETOR DE MODO (PROFESSOR vs ATENDIMENTO vs ADMINISTRADOR) */}
+          <div className="grid grid-cols-3 gap-1.5 bg-[#0E0E11] p-1.5 rounded-2xl border border-zinc-800 mb-5">
             <button
               type="button"
               onClick={() => setModoLogin('PROFESSOR')}
-              className={`py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-2 ${
+              className={`py-2.5 px-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1.5 ${
                 isModoProf
                   ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950/60'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
-              <img src="/icon-professor.png" alt="" className="w-5 h-5 object-contain" />
+              <img src="/icon-professor.png" alt="" className="w-4 h-4 object-contain" />
               <span>Professor</span>
             </button>
             <button
               type="button"
+              onClick={() => setModoLogin('ATENDENTE')}
+              className={`py-2.5 px-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1.5 ${
+                isModoAtend
+                  ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-950/60'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>🎧</span>
+              <span>Atendimento</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setModoLogin('ADMIN')}
-              className={`py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-2 ${
-                !isModoProf
+              className={`py-2.5 px-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1.5 ${
+                !isModoProf && !isModoAtend
                   ? 'bg-amber-500 text-black shadow-lg shadow-amber-950/60'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
-              <img src="/icon-admin.png" alt="" className="w-5 h-5 object-contain" />
-              <span>Administrador</span>
+              <img src="/icon-admin.png" alt="" className="w-4 h-4 object-contain" />
+              <span>Admin</span>
             </button>
           </div>
 
@@ -1250,24 +1232,42 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
               <div className={`w-20 h-20 rounded-2xl p-2.5 flex items-center justify-center border-2 shadow-2xl transition-all ${
                 isModoProf
                   ? 'bg-emerald-950/40 border-emerald-500 shadow-emerald-950/80'
+                  : isModoAtend
+                  ? 'bg-cyan-950/40 border-cyan-500 shadow-cyan-950/80'
                   : 'bg-amber-950/40 border-amber-500 shadow-amber-950/80'
               }`}>
-                <img 
-                  src={isModoProf ? "/icon-professor.png" : "/icon-admin.png"} 
-                  alt="Perfil BORÜ" 
-                  className="w-full h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]" 
-                />
+                {isModoAtend ? (
+                  <span className="text-4xl">🎧</span>
+                ) : (
+                  <img 
+                    src={isModoProf ? "/icon-professor.png" : "/icon-admin.png"} 
+                    alt="Perfil BORÜ" 
+                    className="w-full h-full object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]" 
+                  />
+                )}
               </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-wider mb-1">
-              {isModoProf ? 'PORTAL DO PROFESSOR' : 'PAINEL ADMINISTRADOR'}
+              {isModoProf
+                ? 'PORTAL DO PROFESSOR'
+                : isModoAtend
+                ? 'CENTRAL DE ATENDIMENTO'
+                : 'PAINEL ADMINISTRADOR'}
             </h1>
-            <p className={`font-bold text-xs uppercase tracking-widest ${isModoProf ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {isModoProf ? 'Mestres, Instrutores & Chamada' : 'Diretoria & Gestão Executiva'}
+            <p className={`font-bold text-xs uppercase tracking-widest ${
+              isModoProf ? 'text-emerald-400' : isModoAtend ? 'text-cyan-400' : 'text-amber-400'
+            }`}>
+              {isModoProf
+                ? 'Mestres, Instrutores & Chamada'
+                : isModoAtend
+                ? 'Recepção, Matrículas & Check-ins'
+                : 'Diretoria & Gestão Executiva'}
             </p>
             <p className="text-zinc-400 text-xs mt-1">
               {isModoProf
                 ? 'Chamada diária em duas colunas, presença de turmas e avaliação experimental'
+                : isModoAtend
+                ? 'Acesso exclusivo para matrículas, gestão de alunos, aulas experimentais e check-ins'
                 : 'Gestão Financeira (OPEX/CAPEX), Matrículas, Equipe e Controle Geral'}
             </p>
           </div>
@@ -1275,7 +1275,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-zinc-400 text-xs font-semibold mb-1">
-                {isModoProf ? 'CPF do Professor / Mestre' : 'Login ou E-mail de Administrador'}
+                {isModoProf
+                  ? 'CPF do Professor / Mestre'
+                  : isModoAtend
+                  ? 'CPF ou E-mail do Atendente'
+                  : 'Login ou E-mail de Administrador'}
               </label>
               <input 
                 type="text" 
@@ -1368,6 +1372,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
 
   const presencasFiltradas = presencas.filter(p => {
     if (filtroChamada !== 'TODOS' && p.status !== filtroChamada) return false;
+    const isPrimeiro = Boolean(
+      p.isPrimeiroCheckin || p.tagPerfilAcesso === 'Fez seu primeiro check-in' || p.numeroAcesso === 1
+    );
+    if (filtroPerfilCheckin === 'PRIMEIRO_CHECKIN' && !isPrimeiro) return false;
+    if (filtroPerfilCheckin === 'RECORRENTE' && isPrimeiro) return false;
     if (buscaPresenca.trim()) {
       const termo = buscaPresenca.trim().toLowerCase();
       const nome = (p.aluno?.nome || '').toLowerCase();
@@ -1422,6 +1431,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                       </span>
                     )}
                   </>
+                ) : usuarioLogado?.cargo === 'ATENDENTE' ? (
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5">
+                    <span>🎧</span>
+                    <span>ATENDIMENTO & RECEPÇÃO</span>
+                  </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
                     <img src="/icon-professor.png" alt="" className="w-4 h-4 object-contain inline-block" />
@@ -1445,6 +1459,29 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            {usuarioLogado?.cargo === 'ADMIN' && (
+              <>
+                <button
+                  type="button"
+                  onClick={exportarExcelCompleto1Clique}
+                  disabled={exportingQuickXlsx}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1.5 shadow-md shadow-emerald-950/40"
+                  title="Baixar planilha Excel (.xlsx) completa em 1 clique com abas separadas (Resumo Geral, Alunos, Financeiro/Planos)"
+                >
+                  <span>📊</span>
+                  <span>{exportingQuickXlsx ? 'Gerando .xlsx...' : 'Exportar Excel (.xlsx)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowManagementReportModal(true)}
+                  className="px-3.5 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-cyan-300 hover:text-white transition border border-cyan-500/30 flex items-center gap-1.5 shadow-sm"
+                  title="Abrir Relatório Gerencial para Impressão / PDF e filtros rápidos de exportação"
+                >
+                  <span>🖨️</span>
+                  <span>Relatório & PDF</span>
+                </button>
+              </>
+            )}
             <button 
               onClick={() => abrirModalEdicaoProf(usuarioLogado)}
               className="px-3 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-amber-400 hover:text-amber-300 transition border border-amber-500/30 flex items-center gap-1.5 shadow-sm"
@@ -1659,20 +1696,22 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
               <span className="truncate">Chamada</span>
             </button>
 
-            {/* COLUNA 2 - LINHA 2: GAME (GAMIFICAÇÃO) */}
-            <button 
-              type="button"
-              onClick={() => setAbaAtiva('gamificacao')}
-              className={`h-12 sm:h-13 px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-2 border text-center ${
-                abaAtiva === 'gamificacao'
-                  ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
-                  : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
-              }`}
-              title="Trilha do Nak Muay, Conquistas e Graduações"
-            >
-              <span className="text-base sm:text-lg">🏆</span>
-              <span className="truncate">Game</span>
-            </button>
+            {/* COLUNA 2 - LINHA 2: GAME (GAMIFICAÇÃO - OCULTO PARA ATENDENTE) */}
+            {!isAtendente && (
+              <button 
+                type="button"
+                onClick={() => setAbaAtiva('gamificacao')}
+                className={`h-12 sm:h-13 px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-2 border text-center ${
+                  abaAtiva === 'gamificacao'
+                    ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                    : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
+                }`}
+                title="Trilha do Nak Muay, Conquistas e Graduações"
+              >
+                <span className="text-base sm:text-lg">🏆</span>
+                <span className="truncate">Game</span>
+              </button>
+            )}
 
             {/* COLUNA 3 - LINHA 2: AVISOS */}
             <button 
@@ -1689,38 +1728,80 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
               <span className="truncate">Avisos ({avisos.length})</span>
             </button>
 
-            {/* COLUNA 4 - LINHA 2: LOJA */}
-            <button 
-              type="button"
-              onClick={() => setAbaAtiva('loja')}
-              className={`h-12 sm:h-13 px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-2 border text-center ${
-                ['loja', 'resgates_loja'].includes(abaAtiva)
-                  ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
-                  : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
-              }`}
-              title="Loja Borü, equipamentos e vouchers de resgate"
-            >
-              <span className="text-base sm:text-lg">🛍️</span>
-              <span className="truncate">Loja</span>
-            </button>
+            {/* COLUNA 4 - LINHA 2: LOJA (ADMIN/PROF) OU RETIRADAS DE VOUCHERS (ATENDENTE) */}
+            {isAtendente ? (
+              <button 
+                type="button"
+                onClick={() => setAbaAtiva('resgates_loja')}
+                className={`h-12 sm:h-13 px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-2 border text-center ${
+                  abaAtiva === 'resgates_loja'
+                    ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                    : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
+                }`}
+                title="Confirmar retirada de vouchers e recompensas na recepção"
+              >
+                <span className="text-base sm:text-lg">🎟️</span>
+                <span className="truncate">Vouchers / Retiradas</span>
+              </button>
+            ) : (
+              <button 
+                type="button"
+                onClick={() => setAbaAtiva('loja')}
+                className={`h-12 sm:h-13 px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-2 border text-center ${
+                  ['loja', 'resgates_loja'].includes(abaAtiva)
+                    ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                    : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
+                }`}
+                title="Loja Borü, equipamentos e vouchers de resgate"
+              >
+                <span className="text-base sm:text-lg">🛍️</span>
+                <span className="truncate">Loja</span>
+              </button>
+            )}
           </div>
 
           {/* ABAS COMPLEMENTARES DISCRETAS (ADMINISTRAÇÃO & DEV) */}
           {(usuarioLogado?.cargo === 'ADMIN' || usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/60">
-              <button
-                type="button"
-                onClick={() => setAbaAtiva('boru_ia')}
-                className={`h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer ${
-                  abaAtiva === 'boru_ia'
-                    ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
-                    : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
-                }`}
-                title="Acompanhar todas as conversas do WhatsApp, simular atendimento e configurar a IA"
-              >
-                <span className="text-sm">💬</span>
-                <span>WhatsApp & Atendimento IA</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAbaAtiva('boru_ia')}
+                  className={`h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer ${
+                    abaAtiva === 'boru_ia'
+                      ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                      : 'bg-[#141416] text-zinc-300 hover:text-white border-zinc-800 hover:border-zinc-700 hover:bg-[#19191d]'
+                  }`}
+                  title="Acompanhar todas as conversas do WhatsApp, simular atendimento e configurar a IA"
+                >
+                  <span className="text-sm">💬</span>
+                  <span>WhatsApp & Atendimento IA</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAbaAtiva('parceiros_anuncios')}
+                  className={`h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer ${
+                    abaAtiva === 'parceiros_anuncios'
+                      ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/50 ring-1 ring-red-400/40'
+                      : 'bg-[#141416] text-amber-300 hover:text-white border-amber-500/30 hover:border-amber-500/60 hover:bg-[#19191d]'
+                  }`}
+                  title="Gerenciar Parceiros, Patrocinadores do Felipe, Empreendimentos de Alunos e Google Ads"
+                >
+                  <span className="text-sm">🤝</span>
+                  <span>Parceiros, Patrocinadores & Google Ads</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowManagementReportModal(true)}
+                  className="h-10 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 border cursor-pointer bg-[#141416] text-emerald-300 hover:text-white border-emerald-500/30 hover:border-emerald-500/60 hover:bg-[#19191d]"
+                  title="Exportar planilha Excel (.xlsx) ou imprimir Relatório Executivo em PDF"
+                >
+                  <span className="text-sm">📊</span>
+                  <span>Exportar Excel (.xlsx) & Relatório PDF</span>
+                </button>
+              </div>
 
               {(usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
                 <button 
@@ -1743,6 +1824,23 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
         {abaAtiva === 'boru_ia' && (usuarioLogado?.cargo === 'ADMIN' || usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
           <BoruAiAutonomousTab usuarioLogado={usuarioLogado} />
         )}
+
+        {/* MÓDULO DE MONETIZAÇÃO: PARCEIROS, PATROCINADORES & GOOGLE ADS */}
+        {abaAtiva === 'parceiros_anuncios' && (usuarioLogado?.cargo === 'ADMIN' || usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
+          <AdminPartnersTab />
+        )}
+
+        {/* MODAL DE RELATÓRIO GERENCIAL PARA IMPRESSÃO / PDF & EXPORTAÇÃO EXCEL COM FILTROS */}
+        <ManagementReportModal
+          isOpen={showManagementReportModal}
+          onClose={() => setShowManagementReportModal(false)}
+          alunos={alunos}
+          metricas={metricas}
+          presencas={presencas}
+          agendamentos={agendamentos}
+          professores={professores}
+          usuarioLogadoNome={usuarioLogado?.nome || 'Administração CT Borü'}
+        />
 
         {/* SUB-BARRA RETRÁTIL: MÓDULO DE GESTÃO (FINANCEIRO, CAIXA & COMISSÕES) */}
         {['financeiro_gestao', 'caixa_diario', 'comissoes'].includes(abaAtiva) && usuarioLogado?.cargo === 'ADMIN' && (
@@ -1864,17 +1962,19 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
           <div className="bg-[#141416] border border-zinc-800 rounded-xl p-2.5 sm:p-3 shadow-md flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="flex items-center gap-2 overflow-x-auto boru-scrollbar w-full sm:w-auto pb-1 sm:pb-0">
               <span className="text-xs font-black text-zinc-400 uppercase tracking-wider mr-1 hidden sm:inline">Sub-módulo Loja:</span>
-              <button
-                type="button"
-                onClick={() => setAbaAtiva('loja')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
-                  abaAtiva === 'loja'
-                    ? 'bg-red-600 text-white shadow-md shadow-red-950/40'
-                    : 'bg-[#1A1A1E] text-zinc-300 hover:text-white border border-zinc-800'
-                }`}
-              >
-                <span>🛍️ Produtos & Estoque</span>
-              </button>
+              {!isAtendente && (
+                <button
+                  type="button"
+                  onClick={() => setAbaAtiva('loja')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
+                    abaAtiva === 'loja'
+                      ? 'bg-red-600 text-white shadow-md shadow-red-950/40'
+                      : 'bg-[#1A1A1E] text-zinc-300 hover:text-white border border-zinc-800'
+                  }`}
+                >
+                  <span>🛍️ Produtos & Estoque</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAbaAtiva('resgates_loja')}
@@ -1927,15 +2027,92 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 </p>
               </div>
 
-              {/* BARRA DE PESQUISA RÁPIDA */}
-              <div className="w-full sm:w-72">
+              {/* BARRA DE PESQUISA RÁPIDA + EXPORTAÇÃO EXCEL DE ALUNOS & MÉDIAS */}
+              <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   value={buscaAluno}
                   onChange={(e) => setBuscaAluno(e.target.value)}
                   placeholder="🔍 Buscar aluno por nome, CPF ou telefone..."
-                  className="w-full bg-[#1A1A1E] border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-500 transition"
+                  className="w-full sm:w-64 bg-[#1A1A1E] border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-500 transition"
                 />
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportStudentsAnalyticsXlsx({
+                      alunos: alunosFiltrados,
+                      filtroAplicado: `${filtroAssiduidade}${buscaAluno ? ` (Busca: ${buscaAluno})` : ''}`,
+                      emitidoPor: usuarioLogado?.nome || 'Administração CT Borü',
+                    })
+                  }
+                  className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1.5 shadow-md shadow-emerald-950/50 whitespace-nowrap"
+                  title="Baixar planilha Excel (.xlsx) de Alunos com cálculo automático de Médias de Presença, Assiduidade, Ticket Médio e Resumo por Plano"
+                >
+                  <span>📊</span>
+                  <span>Excel Alunos & Médias (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowManagementReportModal(true)}
+                  className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 hover:text-white text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap"
+                  title="Abrir Relatório Executivo para Impressão / PDF"
+                >
+                  <span>🖨️</span>
+                  <span>Relatório PDF</span>
+                </button>
+              </div>
+            </div>
+
+            {/* FAIXA DE MÉDIAS E INDICADORES AO VIVO DOS ALUNOS FILTRADOS */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#111114] border border-zinc-800/80 rounded-xl p-3 text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Média de Presenças / Mês</span>
+                <span className="text-sm sm:text-base font-black text-emerald-400">
+                  {alunosFiltrados.length > 0
+                    ? (
+                        alunosFiltrados.reduce((acc, a) => acc + (Number(a.presencasMes) || 0), 0) /
+                        alunosFiltrados.length
+                      ).toFixed(1)
+                    : '0.0'}{' '}
+                  treinos/aluno
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Média de Assiduidade</span>
+                <span className="text-sm sm:text-base font-black text-cyan-400">
+                  {alunosFiltrados.length > 0
+                    ? (
+                        alunosFiltrados.reduce((acc, a) => acc + (Number(a.porcentagemPresenca ?? 100) || 0), 0) /
+                        alunosFiltrados.length
+                      ).toFixed(1)
+                    : '100.0'}
+                  %
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Média Dias s/ Treinar</span>
+                <span className="text-sm sm:text-base font-black text-amber-400">
+                  {alunosFiltrados.length > 0
+                    ? (
+                        alunosFiltrados.reduce((acc, a) => acc + (Number(a.diasSemTreinar ?? 0) || 0), 0) /
+                        alunosFiltrados.length
+                      ).toFixed(1)
+                    : '0.0'}{' '}
+                  dias
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Ativos vs. Inativos (Filtro)</span>
+                <span className="text-sm sm:text-base font-black text-white">
+                  {
+                    alunosFiltrados.filter(
+                      (a) =>
+                        a.statusAtividade === 'ATIVO' ||
+                        (a.diasSemTreinar !== undefined && a.diasSemTreinar < 14)
+                    ).length
+                  }{' '}
+                  ativos / {alunosFiltrados.length} total
+                </span>
               </div>
             </div>
 
@@ -2087,6 +2264,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                               </span>
                             )}
 
+                            {(aluno.modalidade === 'MMA' || aluno.plano?.toUpperCase().includes('MMA')) && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-950 text-amber-300 border border-amber-500/40" title="Turma de MMA — Professores Felipe Borü & Marcos Marcelo (Ter e Qui às 21h)">
+                                🔥 MMA
+                              </span>
+                            )}
                             {aluno.is_bolsista && (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-950 text-purple-300 border border-purple-500/40" title="Aluno Bolsista (Isento de mensalidades)">
                                 🎓 BOLSISTA
@@ -2115,6 +2297,8 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                           >
                             <option value="2x na semana">2x na semana (R$ 130)</option>
                             <option value="3x na semana">3x na semana (R$ 160)</option>
+                            <option value="5x na semana">5x na semana (R$ 200)</option>
+                            <option value="MMA (2x na semana)">🔥 MMA 2x/sem (R$ 250)</option>
                             <option value="Todos os Horários">Todos os Horários (R$ 280)</option>
                             <option value="Diária">Diária Avulsa (R$ 40/aula)</option>
                             <option value="Wellhub">Wellhub / Gympass</option>
@@ -2716,6 +2900,14 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
 
         {/* CONTEÚDO DA ABA: CHAMADA RÁPIDA & PRESENÇAS EM LOTE */}
         {abaAtiva === 'presencas' && (
+          <div className="space-y-4">
+            <FirstCheckinIdentificationBanner
+              presencas={presencas}
+              alunos={alunos}
+              filtroPerfil={filtroPerfilCheckin}
+              onChangeFiltroPerfil={setFiltroPerfilCheckin}
+            />
+
           <div className="bg-[#141416] border border-zinc-800 rounded-xl overflow-hidden shadow-xl space-y-4 p-4 sm:p-5">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
               <div>
@@ -2870,10 +3062,43 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                             />
                           </td>
                           <td className="p-3 sm:p-4 font-bold text-white">
-                            {p.aluno?.nome}
-                            <span className="block text-[11px] text-zinc-400 font-normal">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{p.aluno?.nome}</span>
+                              {p.matricula && (
+                                <span className="text-[10px] font-mono text-zinc-400">({p.matricula})</span>
+                              )}
+                              {Boolean(
+                                p.isPrimeiroCheckin ||
+                                  p.tagPerfilAcesso === 'Fez seu primeiro check-in' ||
+                                  p.numeroAcesso === 1
+                              ) ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-400 text-black border border-amber-300 shadow-sm">
+                                  🌟 Fez seu primeiro check-in
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-emerald-300 border border-emerald-500/30">
+                                  🔄 Check-in recorrente
+                                  {p.numeroAcesso || p.totalAcessosAluno
+                                    ? ` • ${p.numeroAcesso || p.totalAcessosAluno}º acesso`
+                                    : ''}
+                                </span>
+                              )}
+                            </div>
+                            <span className="block text-[11px] text-zinc-400 font-normal mt-0.5">
                               {p.aluno?.plano} • Prajied {p.aluno?.prajied || 'Branco'}
+                              {typeof p.checkinsAnterioresCount === 'number'
+                                ? ` • Histórico anterior: ${p.checkinsAnterioresCount} acesso(s)`
+                                : ''}
                             </span>
+                            {Boolean(
+                              p.isPrimeiroCheckin ||
+                                p.tagPerfilAcesso === 'Fez seu primeiro check-in' ||
+                                p.numeroAcesso === 1
+                            ) && (
+                              <span className="block text-[10px] font-bold text-amber-300 mt-0.5">
+                                🤝 Estreante na unidade: acolhimento inicial, apresentação do espaço e acompanhamento
+                              </span>
+                            )}
                           </td>
                           <td className="p-3 sm:p-4 text-zinc-300">
                             {p.evento?.titulo || 'Treino de Muay Thai'}
@@ -2928,10 +3153,11 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
               </table>
             </div>
           </div>
+          </div>
         )}
 
         {/* CONTEÚDO DA ABA: GESTÃO DE GAMIFICAÇÃO & APROVAÇÃO RÁPIDA (TRILHA DO NAK MUAY) */}
-        {abaAtiva === 'gamificacao' && (
+        {abaAtiva === 'gamificacao' && !isAtendente && (
           <AdminGamificationTab
             cargoUsuario={usuarioLogado?.cargo || 'ADMIN'}
             professorId={usuarioLogado?.id}
@@ -2984,7 +3210,7 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
         )}
 
         {/* CONTEÚDO DA ABA: LOJA & MERCADO (BETA) */}
-        {abaAtiva === 'loja' && (
+        {abaAtiva === 'loja' && !isAtendente && (
           <div className="space-y-4">
             <div className="flex justify-between items-center flex-wrap gap-2">
               <div>
@@ -3203,6 +3429,10 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                           <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
                             ADMIN
                           </span>
+                        ) : prof.cargo === 'ATENDENTE' ? (
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                            🎧 ATENDENTE
+                          </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
                             PROFESSOR
@@ -3267,23 +3497,88 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 </button>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <input
-                  type="text"
-                  value={buscaAgendamento}
-                  onChange={(e) => setBuscaAgendamento(e.target.value)}
-                  placeholder="🔍 Buscar por nome ou telefone..."
-                  className="w-full bg-[#1A1A1E] border border-zinc-700 focus:border-red-500 rounded-lg pl-3 pr-8 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
-                />
-                {buscaAgendamento && (
-                  <button
-                    type="button"
-                    onClick={() => setBuscaAgendamento('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs"
-                  >
-                    ✕
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <input
+                    type="text"
+                    value={buscaAgendamento}
+                    onChange={(e) => setBuscaAgendamento(e.target.value)}
+                    placeholder="🔍 Buscar por nome ou telefone..."
+                    className="w-full bg-[#1A1A1E] border border-zinc-700 focus:border-red-500 rounded-lg pl-3 pr-8 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+                  />
+                  {buscaAgendamento && (
+                    <button
+                      type="button"
+                      onClick={() => setBuscaAgendamento('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportLeadsAnalyticsXlsx({
+                      agendamentos,
+                      buscaFiltro: buscaAgendamento,
+                      emitidoPor: usuarioLogado?.nome || 'Administração CT Borü',
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1.5 shadow-md shadow-emerald-950/50 whitespace-nowrap"
+                  title="Baixar planilha Excel (.xlsx) de Leads & Aulas Experimentais com Funil de Conversão, Média de Dias de Espera e Demanda por Horário"
+                >
+                  <span>📊</span>
+                  <span>Excel Leads & Funil (.xlsx)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* FAIXA DE MÉDIAS E INDICADORES DO FUNIL DE LEADS */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#111114] border border-zinc-800/80 rounded-xl p-3 text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Total no Funil</span>
+                <span className="text-sm sm:text-base font-black text-white">
+                  {(agendamentos.pendentes?.length || 0) + (agendamentos.posAula?.length || 0)} leads ativos
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Taxa de Aula Realizada</span>
+                <span className="text-sm sm:text-base font-black text-emerald-400">
+                  {(agendamentos.pendentes?.length || 0) + (agendamentos.posAula?.length || 0) > 0
+                    ? (
+                        ((agendamentos.posAula?.length || 0) /
+                          ((agendamentos.pendentes?.length || 0) + (agendamentos.posAula?.length || 0))) *
+                        100
+                      ).toFixed(1)
+                    : '0.0'}
+                  % ({agendamentos.posAula?.length || 0} pós-aula)
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Média Dias Pós-Aula</span>
+                <span className="text-sm sm:text-base font-black text-amber-400">
+                  {(agendamentos.posAula?.length || 0) > 0
+                    ? (
+                        agendamentos.posAula.reduce(
+                          (acc: number, l: any) => acc + (Number(l.diasDesdeAula) || 0),
+                          0
+                        ) / agendamentos.posAula.length
+                      ).toFixed(1)
+                    : '0.0'}{' '}
+                  dias
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Leads Quentes (≤ 3 dias)</span>
+                <span className="text-sm sm:text-base font-black text-red-400">
+                  {
+                    (agendamentos.posAula || []).filter((l: any) => (Number(l.diasDesdeAula) || 0) <= 3)
+                      .length
+                  }{' '}
+                  prontos p/ fechar
+                </span>
               </div>
             </div>
 
@@ -3436,6 +3731,25 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 <label className="block text-zinc-400 text-xs font-semibold mb-1">CPF (Obrigatório)</label>
                 <input required type="text" value={novoAluno.cpf} onChange={(e) => setNovoAluno({...novoAluno, cpf: e.target.value})} className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-sm text-white" placeholder="000.000.000-00" />
               </div>
+              <div>
+                <label className="block text-amber-400 text-xs font-bold mb-1">Modalidade de Treino</label>
+                <select
+                  value={novoAluno.modalidade}
+                  onChange={(e) => {
+                    const mod = e.target.value;
+                    setNovoAluno({
+                      ...novoAluno,
+                      modalidade: mod,
+                      plano: mod === 'MMA' ? 'MMA (2x na semana)' : novoAluno.plano === 'MMA (2x na semana)' ? '2x na semana' : novoAluno.plano
+                    });
+                  }}
+                  className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-xs font-bold text-white"
+                >
+                  <option value="Muay Thai">🥊 Muay Thai Tradicional (Mestre Felipe Borü)</option>
+                  <option value="MMA">🔥 MMA — Mixed Martial Arts (Felipe Borü & Marcos Marcelo • Ter/Qui 21h)</option>
+                  <option value="Muay Thai & MMA">🥋 Muay Thai + MMA (Combo / Passaporte Livre)</option>
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-zinc-400 text-xs font-semibold mb-1">WhatsApp</label>
@@ -3443,9 +3757,22 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 </div>
                 <div>
                   <label className="block text-zinc-400 text-xs font-semibold mb-1">Plano</label>
-                  <select value={novoAluno.plano} onChange={(e) => setNovoAluno({...novoAluno, plano: e.target.value})} className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-xs text-white">
+                  <select
+                    value={novoAluno.plano}
+                    onChange={(e) => {
+                      const pl = e.target.value;
+                      setNovoAluno({
+                        ...novoAluno,
+                        plano: pl,
+                        modalidade: pl.includes('MMA') ? 'MMA' : novoAluno.modalidade
+                      });
+                    }}
+                    className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-xs text-white"
+                  >
                     <option value="2x na semana">2x na semana (R$ 130/mês)</option>
                     <option value="3x na semana">3x na semana (R$ 160/mês)</option>
+                    <option value="5x na semana">5x na semana (R$ 200/mês)</option>
+                    <option value="MMA (2x na semana)">🔥 MMA - 2x na semana (Ter/Qui 21h - R$ 250/mês)</option>
                     <option value="Todos os Horários">Todos os Horários (R$ 280/mês)</option>
                     <option value="Diária">Diária Avulsa (R$ 40/treino)</option>
                     <option value="Wellhub">Wellhub / Gympass (Individual)</option>
@@ -3632,8 +3959,9 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
               <div>
                 <label className="block text-zinc-400 text-xs font-semibold mb-1">Cargo no Sistema</label>
                 <select value={novoProfessor.cargo} onChange={(e) => setNovoProfessor({...novoProfessor, cargo: e.target.value})} className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-sm text-white">
-                  <option value="PROFESSOR">Professor / Instrutor</option>
-                  <option value="ADMIN">Administrador Geral</option>
+                  <option value="PROFESSOR">🥋 Professor / Instrutor</option>
+                  <option value="ATENDENTE">🎧 Atendente / Recepção (Matrículas, Alunos & Check-ins)</option>
+                  <option value="ADMIN">👑 Administrador Geral</option>
                 </select>
               </div>
 
@@ -3826,8 +4154,9 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                 <div>
                   <label className="block text-zinc-400 text-xs font-semibold mb-1">Cargo</label>
                   <select value={professorParaEditar.cargo} onChange={(e) => setProfessorParaEditar({...professorParaEditar, cargo: e.target.value})} className="w-full bg-[#1A1A1E] border border-zinc-700 rounded-lg p-2.5 text-sm text-white">
-                    <option value="PROFESSOR">Professor / Instrutor</option>
-                    <option value="ADMIN">Administrador Geral</option>
+                    <option value="PROFESSOR">🥋 Professor / Instrutor</option>
+                    <option value="ATENDENTE">🎧 Atendente / Recepção (Matrículas, Alunos & Check-ins)</option>
+                    <option value="ADMIN">👑 Administrador Geral</option>
                   </select>
                 </div>
               </div>
@@ -4788,6 +5117,8 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                     >
                       <option value="2x na semana">2x na semana (R$ 130/mês)</option>
                       <option value="3x na semana">3x na semana (R$ 160/mês)</option>
+                      <option value="5x na semana">5x na semana (R$ 200/mês)</option>
+                      <option value="MMA (2x na semana)">🔥 MMA - 2x na semana (Ter/Qui 21h - R$ 250/mês)</option>
                       <option value="Todos os Horários">Todos os Horários (R$ 280/mês)</option>
                       <option value="Diária">Diária Avulsa (R$ 40/treino)</option>
                       <option value="Wellhub">Wellhub / Gympass</option>
@@ -5072,6 +5403,8 @@ export default function AdminDashboard({ modoInicial = 'ADMIN' }: { modoInicial?
                         <option value="TODOS">Todos os Planos ({alunos.length})</option>
                         <option value="2x na semana">2x na semana</option>
                         <option value="3x na semana">3x na semana</option>
+                        <option value="5x na semana">5x na semana</option>
+                        <option value="MMA (2x na semana)">🔥 MMA (2x na semana - R$ 250)</option>
                         <option value="Todos os Horários">Todos os Horários</option>
                         <option value="CONVENIO_DIARIA">Wellhub / TotalPass / Diária</option>
                         <option value="BOLSISTA">Alunos Bolsistas</option>

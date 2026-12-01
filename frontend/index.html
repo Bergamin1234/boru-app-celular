@@ -2,17 +2,27 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0B0B0C" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+
+  <!-- PWA & Mobile Store Meta Tags (Android TWA / Play Store & iOS) -->
+  <meta name="theme-color" content="#DC2626" />
+  <meta name="background-color" content="#0B0B0C" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="BORÜ App" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Aplicativo Oficial BORÜ Centro de Combate — Portal do Aluno, Portal do Professor e Painel de Administradores." />
-  <title>BORÜ App Oficial | Alunos, Professores & Administração</title>
-  <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="apple-touch-icon" href="/logo-boru.jpg" />
+  <meta name="application-name" content="BORÜ App" />
+  <meta name="msapplication-TileColor" content="#0B0B0C" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="description" content="Aplicativo Oficial BORÜ Centro de Combate — Portal do Aluno e Área Administrativa (Professores, Atendimento e Gestão)." />
+
+  <title>BORÜ App Oficial | Portal do Aluno & Área Administrativa</title>
+
+  <!-- Icons & Manifest -->
   <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png" />
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -39,7 +49,7 @@
   </script>
 
   <style>
-    /* Reset e otimização nativa para WebView / Play Store (Capacitor & TWA) */
+    /* Reset e otimização nativa para PWA / TWA (Google Play Store & iOS) */
     * {
       -webkit-tap-highlight-color: transparent;
       box-sizing: border-box;
@@ -68,6 +78,18 @@
 
     *::-webkit-scrollbar-thumb {
       background: linear-gradient(90deg, #991b1b 0%, #dc2626 60%, #ef4444 100%);
+      border-radius: 9999px;
+    }
+
+    .boru-scrollbar::-webkit-scrollbar {
+      height: 6px;
+    }
+    .boru-scrollbar::-webkit-scrollbar-track {
+      background: #141416;
+      border-radius: 9999px;
+    }
+    .boru-scrollbar::-webkit-scrollbar-thumb {
+      background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 50%, #ef4444 100%);
       border-radius: 9999px;
     }
 
@@ -103,6 +125,20 @@
       position: relative;
       z-index: 10;
       min-height: 100dvh;
+    }
+
+    @media print {
+      @page {
+        size: A4;
+        margin: 10mm;
+      }
+      body, html {
+        background: #ffffff !important;
+        color: #111827 !important;
+      }
+      #global-boru-wallpaper {
+        display: none !important;
+      }
     }
   </style>
 </head>

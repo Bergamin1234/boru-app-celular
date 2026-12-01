@@ -1,47 +1,82 @@
 {
+  "id": "/",
   "name": "BORÜ Centro de Combate - App Oficial",
   "short_name": "BORÜ App",
-  "description": "Aplicativo Oficial BORÜ Centro de Combate: Portal do Aluno, Portal do Professor e Administração.",
+  "description": "Aplicativo oficial do BORÜ Centro de Combate para Portal do Aluno e Área Administrativa (Professores, Atendimento e Gestão).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#0B0B0C",
   "theme_color": "#DC2626",
   "lang": "pt-BR",
+  "dir": "ltr",
+  "prefer_related_applications": false,
   "categories": ["fitness", "sports", "education", "lifestyle"],
   "icons": [
     {
-      "src": "/favicon.png",
+      "src": "/icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/logo-boru.jpg",
+      "src": "/icons/icon-512x512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/mobile-home.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Tela Inicial BORÜ App — Portal do Aluno e Área Administrativa"
+    },
+    {
+      "src": "/screenshots/mobile-portal.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Portal do Aluno — Check-in, Frequência e Conquistas Nak Muay"
+    },
+    {
+      "src": "/screenshots/desktop-admin.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Painel Administrativo BORÜ — Alunos, Chamada e Financeiro"
     }
   ],
   "shortcuts": [
     {
-      "name": "Acesso para Alunos",
-      "short_name": "Portal Aluno",
+      "name": "Portal do Aluno",
+      "short_name": "Aluno",
       "description": "Check-in, frequência, conquistas e mensalidade",
-      "url": "/portal"
+      "url": "/portal",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
-      "name": "Acesso para Professores",
-      "short_name": "Professor",
-      "description": "Chamada diária, turmas e presença",
-      "url": "/professor"
-    },
-    {
-      "name": "Acesso de Administradores",
+      "name": "Área Administrativa",
       "short_name": "Admin",
-      "description": "Gestão financeira e matrículas",
-      "url": "/admin"
+      "description": "Painel de Gestão, Professores e Atendimento",
+      "url": "/admin",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

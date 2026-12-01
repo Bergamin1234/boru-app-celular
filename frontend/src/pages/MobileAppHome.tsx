@@ -1,10 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PublicQuickCheckinCard } from '../components/QuickCheckinWidget';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 export default function MobileAppHome() {
   const navigate = useNavigate();
   const [mostrarCheckinExpresso, setMostrarCheckinExpresso] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    if (isStandalone) {
+      setIsInstalled(true);
+    }
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 sm:py-10 max-w-lg mx-auto select-none">
@@ -28,32 +71,48 @@ export default function MobileAppHome() {
             BORÜ <span className="text-red-500">APP</span>
           </h1>
           <p className="text-xs text-zinc-400 max-w-xs leading-relaxed">
-            Selecione seu perfil de acesso abaixo para entrar no sistema oficial do Centro de Treinamento.
+            Acesso exclusivo para o <strong className="text-zinc-200">Portal do Aluno</strong> e{' '}
+            <strong className="text-zinc-200">Área Administrativa</strong> do Centro de Combate.
           </p>
         </div>
+
+        {/* BOTÃO DE INSTALAÇÃO PWA (APARECE AUTOMATICAMENTE NO CELULAR / CHROME) */}
+        {!isInstalled && installPrompt && (
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={handleInstallPwa}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/50 text-emerald-300 hover:text-white text-xs font-black uppercase tracking-wider transition shadow-lg"
+            >
+              <span>📲</span>
+              <span>Instalar BORÜ App na Tela Inicial</span>
+            </button>
+          </div>
+        )}
       </header>
 
-      {/* CENTRAL DE ACESSOS (AS 3 OPÇÕES OFICIAIS DO APP) */}
-      <main className="my-6 space-y-4">
+      {/* CENTRAL DE ACESSOS — FOCO EXCLUSIVO: PORTAL DO ALUNO & ÁREA ADMINISTRATIVA */}
+      <main className="my-6 space-y-5">
         {/* =========================================================
-            OPÇÃO 1 (MAIOR DESTAQUE): ACESSO PARA ALUNOS
+            OPÇÃO 1: PORTAL DO ALUNO
             ========================================================= */}
         <section className="relative rounded-3xl p-[2px] bg-gradient-to-br from-red-500 via-red-600 to-amber-500 shadow-2xl shadow-red-950/60 transition-transform">
           <div className="bg-gradient-to-b from-[#1A1416] via-[#131316] to-[#111114] rounded-[22px] p-5 sm:p-6 space-y-4 relative overflow-hidden">
-            {/* Brilho de fundo decorativo */}
             <div className="absolute -top-12 -right-12 w-36 h-36 bg-red-600/20 rounded-full blur-2xl pointer-events-none" />
 
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight pt-1">
-                  Acesso para ALUNOS
+                <span className="inline-block text-[10px] font-black uppercase tracking-widest text-red-400">
+                  ATLETAS & ALUNOS MATRICULADOS
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  Portal do Aluno
                 </h2>
                 <p className="text-xs text-zinc-300 leading-relaxed">
-                  Portal completo do atleta: confirme sua presença, acompanhe sua frequência, conquistas Nak Muay, contratos, ranking e loja.
+                  Confirme sua presença no tatame, acompanhe sua frequência, conquistas Nak Muay, graduações, contratos, ranking e loja.
                 </p>
               </div>
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500/25 via-red-600/20 to-black/60 border border-amber-500/40 flex items-center justify-center p-2 shrink-0 shadow-xl shadow-red-950/60 relative group overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/10 to-red-600/20 opacity-0 group-hover:opacity-100 transition-opacity" />
                 <img
                   src="/icon-aluno.png"
                   alt="Lobo Borü - Aluno"
@@ -62,7 +121,6 @@ export default function MobileAppHome() {
               </div>
             </div>
 
-            {/* Botão Principal de Entrada do Aluno */}
             <button
               type="button"
               onClick={() => navigate('/portal')}
@@ -72,12 +130,12 @@ export default function MobileAppHome() {
               <span className="text-lg">→</span>
             </button>
 
-            {/* Atalho opcional de Check-in Expresso direto na tela inicial */}
+            {/* Atalho de Check-in Expresso direto na tela inicial */}
             <div className="pt-1 border-t border-zinc-800/80">
               <button
                 type="button"
                 onClick={() => setMostrarCheckinExpresso(!mostrarCheckinExpresso)}
-                className="w-full py-2 px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/70 text-xs font-bold text-zinc-300 hover:text-white transition flex items-center justify-between"
+                className="w-full py-2.5 px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/70 text-xs font-bold text-zinc-300 hover:text-white transition flex items-center justify-between"
               >
                 <span className="flex items-center gap-1.5">
                   <span className="text-amber-400">⚡</span>
@@ -98,66 +156,27 @@ export default function MobileAppHome() {
         </section>
 
         {/* =========================================================
-            OPÇÃO 2: ACESSO PARA PROFESSORES
+            OPÇÃO 2: ÁREA ADMINISTRATIVA (ADMIN, PROFESSORES & ATENDIMENTO)
             ========================================================= */}
-        <section className="bg-[#141417]/95 border border-zinc-800 hover:border-emerald-500/50 rounded-2xl p-4 sm:p-5 shadow-xl transition">
-          <div className="flex items-center justify-between gap-3">
+        <section className="bg-[#141417]/95 border border-zinc-800 hover:border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-2xl transition space-y-4">
+          <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-600/15 to-black/60 border border-emerald-500/40 flex items-center justify-center p-1.5 shrink-0 shadow-lg shadow-emerald-950/50 relative group overflow-hidden">
-                <div className="absolute inset-0 bg-emerald-500/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                <img
-                  src="/icon-professor.png"
-                  alt="Texugo Guerreiro - Professor"
-                  className="w-full h-full object-contain filter drop-shadow-[0_4px_10px_rgba(16,185,129,0.5)] transition-transform duration-300 group-hover:scale-110"
-                />
-              </div>
-              <div className="min-w-0">
-                <span className="inline-block text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                  MESTRES & INSTRUTORES
-                </span>
-                <h3 className="text-base sm:text-lg font-black text-white truncate">
-                  Acesso para Professores
-                </h3>
-                <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
-                  Chamada diária em duas colunas, presença de turmas, aulas experimentais e alunos.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/professor')}
-            className="mt-3.5 w-full py-3 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 font-black text-xs uppercase tracking-wider transition active:scale-[0.98] flex items-center justify-center gap-2"
-          >
-            <span>ACESSAR PORTAL DO PROFESSOR</span>
-            <span>→</span>
-          </button>
-        </section>
-
-        {/* =========================================================
-            OPÇÃO 3: ACESSO DE ADMINISTRADORES
-            ========================================================= */}
-        <section className="bg-[#141417]/95 border border-zinc-800 hover:border-amber-500/50 rounded-2xl p-4 sm:p-5 shadow-xl transition">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-amber-500/25 via-yellow-600/15 to-black/60 border border-amber-500/40 flex items-center justify-center p-1.5 shrink-0 shadow-lg shadow-amber-950/50 relative group overflow-hidden">
-                <div className="absolute inset-0 bg-amber-500/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500/25 via-yellow-600/15 to-black/60 border border-amber-500/40 flex items-center justify-center p-1.5 shrink-0 shadow-lg shadow-amber-950/50 relative group overflow-hidden">
                 <img
                   src="/icon-admin.png"
-                  alt="Lobo Dourado Real - Administrador"
+                  alt="Lobo Dourado Real - Área Administrativa"
                   className="w-full h-full object-contain filter drop-shadow-[0_4px_10px_rgba(245,158,11,0.5)] transition-transform duration-300 group-hover:scale-110"
                 />
               </div>
               <div className="min-w-0">
                 <span className="inline-block text-[10px] font-black uppercase tracking-widest text-amber-400">
-                  DIRETORIA & GESTÃO EXECUTIVA
+                  ADMIN • PROFESSORES • ATENDIMENTO
                 </span>
-                <h3 className="text-base sm:text-lg font-black text-white truncate">
-                  Acesso de Administradores
-                </h3>
-                <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
-                  Gestão financeira (Despesas & Investimentos), matrículas, equipe, loja e controle geral.
+                <h2 className="text-lg sm:text-xl font-black text-white">
+                  Acesso Administrativo
+                </h2>
+                <p className="text-xs text-zinc-400 leading-snug mt-0.5">
+                  Painel unificado de gestão: chamada diária, alunos, leads, financeiro, relatórios Excel/PDF, parceiros e IA.
                 </p>
               </div>
             </div>
@@ -166,24 +185,50 @@ export default function MobileAppHome() {
           <button
             type="button"
             onClick={() => navigate('/admin')}
-            className="mt-3.5 w-full py-3 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 font-black text-xs uppercase tracking-wider transition active:scale-[0.98] flex items-center justify-center gap-2"
+            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-amber-600/20 hover:from-amber-500 hover:to-amber-600 text-amber-300 hover:text-black border border-amber-500/40 font-black text-xs sm:text-sm uppercase tracking-wider transition active:scale-[0.98] flex items-center justify-center gap-2"
           >
-            <span>ACESSAR PAINEL DE ADMINISTRADORES</span>
+            <span>ACESSAR ÁREA ADMINISTRATIVA</span>
             <span>→</span>
           </button>
+
+          {/* Atalhos diretos de perfil dentro da Área Administrativa */}
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/professor')}
+              className="py-2 px-2 rounded-xl bg-emerald-950/40 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold transition"
+            >
+              🥋 Professor
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/atendimento')}
+              className="py-2 px-2 rounded-xl bg-cyan-950/40 hover:bg-cyan-600/30 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold transition"
+            >
+              🎧 Atendimento
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="py-2 px-2 rounded-xl bg-amber-950/40 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-[11px] font-bold transition"
+            >
+              👑 Admin
+            </button>
+          </div>
         </section>
       </main>
 
       {/* RODAPÉ DO APP */}
-      <footer className="text-center space-y-2 pt-2 pb-1 border-t border-zinc-800/70">
+      <footer className="text-center space-y-2 pt-3 pb-1 border-t border-zinc-800/70">
         <div className="flex items-center justify-center gap-4 text-[11px] text-zinc-400 font-semibold">
-          <button
-            type="button"
-            onClick={() => navigate('/agendar')}
+          <a
+            href="https://www.borucentrodecombate.com"
+            target="_blank"
+            rel="noreferrer"
             className="hover:text-red-400 transition"
           >
-            🔥 Agendar Aula Experimental
-          </button>
+            🌐 Site Oficial
+          </a>
           <span className="text-zinc-700">•</span>
           <a
             href="https://wa.me/556992384491"
@@ -195,7 +240,7 @@ export default function MobileAppHome() {
           </a>
         </div>
         <p className="text-[10px] text-zinc-600">
-          BORÜ Centro de Treinamento • Versão Mobile App (Play Store & iOS)
+          BORÜ Centro de Combate • PWA Oficial (Android Play Store & iOS)
         </p>
       </footer>
     </div>

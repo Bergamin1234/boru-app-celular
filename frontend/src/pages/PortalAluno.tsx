@@ -11,6 +11,7 @@ import { PublicQuickCheckinCard, LoggedQuickCheckinBanner } from '../components/
 import { isImageSource } from '../components/FileUploadInput';
 import { StudentRewardStoreTab } from '../components/StudentRewardStoreTab';
 import { InteractiveCombatCalendar } from '../components/InteractiveCombatCalendar';
+import { formatarCpfInput, isDiariaOuConvenio, validarCPF } from '../utils/sharedFormatters';
 
 export default function PortalAluno() {
   const [aulas, setAulas] = useState<any[]>([]);
@@ -163,22 +164,6 @@ export default function PortalAluno() {
 
 
 
-
-  const validarCPF = (cpf: string) => {
-    cpf = cpf.replace(/[^\d]+/g, '');
-    if (cpf === '' || cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
-    let add = 0;
-    for (let i = 0; i < 9; i++) add += parseInt(cpf.charAt(i)) * (10 - i);
-    let rev = 11 - (add % 11);
-    if (rev === 10 || rev === 11) rev = 0;
-    if (rev !== parseInt(cpf.charAt(9))) return false;
-    add = 0;
-    for (let i = 0; i < 10; i++) add += parseInt(cpf.charAt(i)) * (11 - i);
-    rev = 11 - (add % 11);
-    if (rev === 10 || rev === 11) rev = 0;
-    if (rev !== parseInt(cpf.charAt(10))) return false;
-    return true;
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -343,11 +328,7 @@ export default function PortalAluno() {
   };
 
   const formatarCpf = (v: string) => {
-    v = v.replace(/\D/g, "");
-    v = v.replace(/(\d{3})(\d)/, "$1.$2");
-    v = v.replace(/(\d{3})(\d)/, "$1.$2");
-    v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
-    setCpf(v);
+    setCpf(formatarCpfInput(v));
   };
 
   // CHECK-IN ESTIMULANTE / GAMIFICADO
@@ -414,12 +395,6 @@ const fazerCheckin = async (id: string) => {
     } catch (error) {
       alert('Erro ao enviar justificativa.');
     }
-  };
-
-  const isDiariaOuConvenio = (plano?: string) => {
-    if (!plano) return false;
-    const p = plano.toLowerCase();
-    return p.includes('diária') || p.includes('diaria') || p.includes('wellhub') || p.includes('totalpass') || p.includes('gympass');
   };
 
   const calcularDiasVencimento = () => {
@@ -1683,12 +1658,21 @@ const fazerCheckin = async (id: string) => {
                 <div className="bg-[#1A1A1E] border border-zinc-800 rounded-xl p-5">
                   <span className="text-xs text-zinc-400 font-semibold uppercase">Valor do Seu Plano</span>
                   <p className="text-3xl font-black text-white mt-2">
-                    {alunoLogado?.plano === 'Todos os Horários' ? 'R$ 280,00' :
+                    {alunoLogado?.plano?.toUpperCase().includes('MMA') ? 'R$ 250,00' :
+                     alunoLogado?.plano === 'Todos os Horários' || alunoLogado?.plano === 'Livre' ? 'R$ 280,00' :
+                     alunoLogado?.plano === '5x na semana' ? 'R$ 200,00' :
                      alunoLogado?.plano === '3x na semana' ? 'R$ 160,00' :
                      alunoLogado?.plano === 'Diária' ? 'R$ 40,00' : 'R$ 130,00'}
                     <span className="text-xs font-normal text-zinc-500 ml-1">/mês</span>
                   </p>
-                  <p className="text-xs text-zinc-400 mt-2">Plano: {alunoLogado?.plano || '2x na semana'}</p>
+                  <p className="text-xs text-zinc-400 mt-2">
+                    Plano: {alunoLogado?.plano || '2x na semana'}
+                    {(alunoLogado?.modalidade === 'MMA' || alunoLogado?.plano?.toUpperCase().includes('MMA')) && (
+                      <span className="ml-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black">
+                        🔥 MMA (Felipe Borü & Marcos Marcelo • Ter/Qui 21h)
+                      </span>
+                    )}
+                  </p>
                 </div>
               </div>
 
