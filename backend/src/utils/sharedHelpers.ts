@@ -90,23 +90,39 @@ export function getMonthBounds(ano: number, mes: number): { inicioMes: Date; fim
 }
 
 /**
+ * Resolve caminho gravável para arquivos JSON (em Vercel Serverless usa /tmp/boru-data).
+ */
+function resolveWritableJsonPath(filePath: string): string {
+  if (process.env.VERCEL) {
+    return path.join('/tmp', 'boru-data', path.basename(filePath));
+  }
+  return filePath;
+}
+
+/**
  * Leitura segura de arquivo JSON em disco com valor padrão de fallback.
  */
 export function readJsonStorageFile<T>(filePath: string, fallback: T, createIfMissing = false): T {
   try {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+    const writablePath = resolveWritableJsonPath(filePath);
+    if (fs.existsSync(writablePath)) {
+      const raw = fs.readFileSync(writablePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return (parsed ?? fallback) as T;
     }
-    if (!fs.existsSync(filePath)) {
-      if (createIfMissing) {
-        fs.writeFileSync(filePath, JSON.stringify(fallback, null, 2), 'utf8');
+    if (writablePath !== filePath && fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return (parsed ?? fallback) as T;
+    }
+    if (createIfMissing) {
+      const dir = path.dirname(writablePath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
       }
-      return fallback;
+      fs.writeFileSync(writablePath, JSON.stringify(fallback, null, 2), 'utf8');
     }
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return (parsed ?? fallback) as T;
+    return fallback;
   } catch {
     return fallback;
   }
@@ -117,11 +133,12 @@ export function readJsonStorageFile<T>(filePath: string, fallback: T, createIfMi
  */
 export function writeJsonStorageFile<T>(filePath: string, data: T): void {
   try {
-    const dir = path.dirname(filePath);
+    const writablePath = resolveWritableJsonPath(filePath);
+    const dir = path.dirname(writablePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    fs.writeFileSync(writablePath, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {
     console.error(`Erro ao salvar arquivo JSON (${filePath}):`, err);
   }

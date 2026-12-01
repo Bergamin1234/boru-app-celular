@@ -30,8 +30,10 @@ const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
   'https://boru-lime.vercel.app',
+  'https://boru-app-celular.vercel.app',
   'https://borucentrodecombate.com',
   'https://www.borucentrodecombate.com',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
   ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',').map(url => url.trim()) : [])
 ];
 
