@@ -1,9 +1,13 @@
 import axios from 'axios';
 
-// Em produção na Vercel (Services Mode) e em `vercel dev`, `/api/(.*)` é roteado
-// automaticamente para o serviço `backend` no mesmo domínio.
-// Caso deseje apontar para uma API externa (ex: Render), defina VITE_API_URL.
-const rawApiUrl = (import.meta.env.VITE_API_URL || '/api').replace(
+// Conecta diretamente na mesma API oficial de produção usada pelo borucentrodecombate.com
+// (compartilhando 100% do banco PostgreSQL, logins, alunos, chamadas, financeiro e uploads).
+const defaultApiUrl =
+  typeof window !== 'undefined' && window.location.hostname === 'localhost'
+    ? 'http://localhost:3001/api'
+    : 'https://boru-api-fhdn.onrender.com/api';
+
+const rawApiUrl = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(
   'boru-api-lkdn.onrender.com',
   'boru-api-fhdn.onrender.com'
 );
