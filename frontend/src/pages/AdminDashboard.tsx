@@ -187,6 +187,7 @@ export default function AdminDashboard({
   const [carregandoGaleria, setCarregandoGaleria] = useState(false);
   const [showManagementReportModal, setShowManagementReportModal] = useState(false);
   const [exportingQuickXlsx, setExportingQuickXlsx] = useState(false);
+  const [showMobileAdminMenu, setShowMobileAdminMenu] = useState(false);
 
   const exportarExcelCompleto1Clique = async () => {
     setExportingQuickXlsx(true);
@@ -1393,63 +1394,60 @@ export default function AdminDashboard({
   // PAINEL LOGADO
   // ==========================================
   return (
-    <div className="min-h-screen bg-[#0B0B0C] text-zinc-100 font-sans p-3 sm:p-6 pb-20 relative z-10">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="min-h-[100dvh] bg-[#0B0B0C] text-zinc-100 font-sans px-3 pt-3 sm:p-6 pb-28 md:pb-20 relative z-10 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
 
-        {/* BARRA SUPERIOR & PERFIL DO USUÁRIO */}
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-5">
-          <div className="flex items-center gap-3">
+        {/* BARRA SUPERIOR & PERFIL DO USUÁRIO (COMPACTA NO CELULAR) */}
+        <header className="flex items-center justify-between gap-2.5 sm:gap-4 border-b border-zinc-800/80 pb-3.5 sm:pb-5 pt-safe">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             {usuarioLogado?.fotoPerfilUrl ? (
               <img 
                 src={usuarioLogado.fotoPerfilUrl} 
                 alt={usuarioLogado.nome} 
-                className="w-12 h-12 rounded-full border-2 border-amber-500 shadow-md object-cover flex-shrink-0" 
+                className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-amber-500 shadow-md object-cover flex-shrink-0" 
               />
             ) : (
               <img 
                 src={usuarioLogado?.cargo === 'ADMIN' ? "/icon-admin.png" : "/icon-professor.png"} 
                 alt="BORÜ" 
-                className={`w-12 h-12 rounded-2xl p-1 bg-zinc-900 border-2 shadow-md object-contain flex-shrink-0 ${
+                className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl p-1 bg-zinc-900 border-2 shadow-md object-contain flex-shrink-0 ${
                   usuarioLogado?.cargo === 'ADMIN' ? 'border-amber-500/50' : 'border-emerald-500/50'
                 }`} 
               />
             )}
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-wider text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-3xl font-black tracking-wider text-white leading-none">
                   PAINEL <span className="text-red-600">BORÜ</span>
                 </h1>
                 {usuarioLogado?.cargo === 'ADMIN' ? (
                   <>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1.5">
-                      <img src="/icon-admin.png" alt="" className="w-4 h-4 object-contain inline-block" />
-                      <span>ADMINISTRADOR</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                      <span>👑 ADMIN</span>
                     </span>
                     {(usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-red-600/30 text-red-300 border border-red-500/50 flex items-center gap-1">
+                      <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-black bg-red-600/30 text-red-300 border border-red-500/50 items-center gap-1">
                         💻 ADMIN DEV (BrgAdmin)
                       </span>
                     )}
                   </>
                 ) : usuarioLogado?.cargo === 'ATENDENTE' ? (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5">
-                    <span>🎧</span>
-                    <span>ATENDIMENTO & RECEPÇÃO</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                    🎧 ATENDIMENTO
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-                    <img src="/icon-professor.png" alt="" className="w-4 h-4 object-contain inline-block" />
-                    <span>PROFESSOR</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    🥋 PROFESSOR
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
-                <p className="text-zinc-400 text-xs sm:text-sm">
-                  Olá, <strong className="text-white">{usuarioLogado?.nome}</strong> ({usuarioLogado?.prajied || 'Prajied Oficial'})
+              <div className="flex items-center gap-2 mt-0.5">
+                <p className="text-zinc-400 text-[11px] sm:text-sm truncate">
+                  Olá, <strong className="text-white">{usuarioLogado?.nome}</strong>
                 </p>
                 <button
                   onClick={() => abrirModalEdicaoProf(usuarioLogado)}
-                  className="px-2 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 text-[11px] text-amber-400 hover:text-amber-300 font-semibold border border-amber-500/30 flex items-center gap-1 transition"
+                  className="hidden sm:inline-flex px-2 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 text-[11px] text-amber-400 hover:text-amber-300 font-semibold border border-amber-500/30 items-center gap-1 transition"
                   title="Editar minhas informações de perfil, foto e dados"
                 >
                   <span>✏️</span> Editar meus dados
@@ -1458,15 +1456,15 @@ export default function AdminDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {usuarioLogado?.cargo === 'ADMIN' && (
               <>
                 <button
                   type="button"
                   onClick={exportarExcelCompleto1Clique}
                   disabled={exportingQuickXlsx}
-                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1.5 shadow-md shadow-emerald-950/40"
-                  title="Baixar planilha Excel (.xlsx) completa em 1 clique com abas separadas (Resumo Geral, Alunos, Financeiro/Planos)"
+                  className="hidden md:flex px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition items-center gap-1.5 shadow-md shadow-emerald-950/40"
+                  title="Baixar planilha Excel (.xlsx) completa em 1 clique"
                 >
                   <span>📊</span>
                   <span>{exportingQuickXlsx ? 'Gerando .xlsx...' : 'Exportar Excel (.xlsx)'}</span>
@@ -1474,8 +1472,8 @@ export default function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setShowManagementReportModal(true)}
-                  className="px-3.5 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-cyan-300 hover:text-white transition border border-cyan-500/30 flex items-center gap-1.5 shadow-sm"
-                  title="Abrir Relatório Gerencial para Impressão / PDF e filtros rápidos de exportação"
+                  className="hidden md:flex px-3.5 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-cyan-300 hover:text-white transition border border-cyan-500/30 items-center gap-1.5 shadow-sm"
+                  title="Abrir Relatório Gerencial para Impressão / PDF"
                 >
                   <span>🖨️</span>
                   <span>Relatório & PDF</span>
@@ -1484,32 +1482,33 @@ export default function AdminDashboard({
             )}
             <button 
               onClick={() => abrirModalEdicaoProf(usuarioLogado)}
-              className="px-3 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-amber-400 hover:text-amber-300 transition border border-amber-500/30 flex items-center gap-1.5 shadow-sm"
+              className="hidden sm:flex px-3 py-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-amber-400 hover:text-amber-300 transition border border-amber-500/30 items-center gap-1.5 shadow-sm"
               title="Editar minhas informações de perfil, foto e dados"
             >
               <span>👤</span> Meu Perfil
             </button>
             <button 
               onClick={() => setShowModal(true)}
-              className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-red-900/30"
+              className="px-3 sm:px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black transition flex items-center gap-1 shadow-md shadow-red-900/30 active:scale-95"
             >
-              <span>➕ Novo Aluno</span>
+              <span>➕</span>
+              <span className="hidden xs:inline sm:inline">Aluno</span>
             </button>
             <button 
               onClick={() => { setIsLoggedIn(false); setUsuarioLogado(null); }}
-              className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300 transition"
+              className="px-2.5 sm:px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300 transition"
             >
               Sair
             </button>
           </div>
         </header>
 
-        {/* CARDS DE MÉTRICAS (7 EM LINHA UNIFORME - SEM QUADRADINHO ISOLADO EMBAIXO) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-2.5">
+        {/* CARDS DE MÉTRICAS (CARROSSEL DESLIZÁVEL EM 1 LINHA NO CELULAR | GRADE NO DESKTOP) */}
+        <div className="flex overflow-x-auto snap-x gap-2 pb-1 no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 md:grid md:grid-cols-4 lg:grid-cols-7 sm:gap-2.5">
           {/* 1. TOTAL DE ALUNOS */}
           <div 
             onClick={() => { setAbaAtiva('alunos'); setFiltroAssiduidade('TODOS'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-zinc-700 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-zinc-700 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Ver todos os alunos matriculados"
           >
             <p className="text-zinc-400 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider mb-0.5 group-hover:text-white transition truncate">Total de Alunos</p>
@@ -1520,7 +1519,7 @@ export default function AdminDashboard({
           {/* 2. ALUNOS ATIVOS */}
           <div 
             onClick={() => { setAbaAtiva('alunos'); setFiltroAssiduidade('ATIVO'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-emerald-500/60 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-emerald-500/60 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Ver alunos ativos nos treinos"
           >
             <div className="flex items-center justify-between">
@@ -1536,7 +1535,7 @@ export default function AdminDashboard({
           {/* 3. ALUNOS INATIVOS (2 A 3 SEMANAS SEM TREINAR) */}
           <div 
             onClick={() => { setAbaAtiva('alunos'); setFiltroAssiduidade('INATIVO'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-amber-500/60 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-amber-500/60 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Filtrar alunos inativos há 2 a 3 semanas sem treinar"
           >
             <div className="flex items-center justify-between">
@@ -1552,7 +1551,7 @@ export default function AdminDashboard({
           {/* 4. EM DIA */}
           <div 
             onClick={() => { if (usuarioLogado?.cargo === 'ADMIN') setAbaAtiva('financeiro_gestao'); else setAbaAtiva('alunos'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-green-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-green-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Ver assinaturas e mensalidades em dia"
           >
             <div className="flex items-center justify-between">
@@ -1566,7 +1565,7 @@ export default function AdminDashboard({
           {/* 5. ATRASADOS / PENDENTES */}
           <div 
             onClick={() => { if (usuarioLogado?.cargo === 'ADMIN') setAbaAtiva('financeiro_gestao'); else setAbaAtiva('alunos'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-red-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-red-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Ver inadimplências e pendências"
           >
             <div className="flex items-center justify-between">
@@ -1580,7 +1579,7 @@ export default function AdminDashboard({
           {/* 6. ASSIDUIDADE GERAL */}
           <div 
             onClick={() => setAbaAtiva('chamada_diaria')}
-            className="bg-[#141416] border border-zinc-800 hover:border-cyan-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-cyan-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Abrir Chamada & Frequência de hoje"
           >
             <div className="flex items-center justify-between">
@@ -1591,10 +1590,10 @@ export default function AdminDashboard({
             <span className="text-[9px] sm:text-[10px] text-zinc-500 block mt-0.5 group-hover:text-cyan-400/70 transition truncate">Freq. geral →</span>
           </div>
 
-          {/* 7. ALUNOS EM RISCO (ALINHADO JUNTO AOS OUTROS 6 NA MESMA LINHA) */}
+          {/* 7. ALUNOS EM RISCO */}
           <div 
             onClick={() => { setAbaAtiva('alunos'); setFiltroAssiduidade('RISCO'); }}
-            className="bg-[#141416] border border-zinc-800 hover:border-amber-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group min-w-0"
+            className="min-w-[130px] shrink-0 snap-start md:min-w-0 bg-[#141416] border border-zinc-800 hover:border-amber-600/50 rounded-xl p-2.5 sm:p-3 cursor-pointer transition group"
             title="Filtrar alunos em risco de evasão"
           >
             <div className="flex items-center justify-between">
@@ -1608,8 +1607,8 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        {/* NAVEGAÇÃO MATRICIAL EM GRADE 4x2 RETO E ORGANIZADO (LAYOUT OFICIAL DO GUARDANAPO CT BORÜ) */}
-        <div className="bg-[#111114]/95 border border-zinc-800/90 rounded-2xl p-2.5 sm:p-3.5 shadow-xl space-y-3">
+        {/* NAVEGAÇÃO MATRICIAL EM GRADE (DESKTOP / TABLET — NO CELULAR USA BARRA INFERIOR NATIVA) */}
+        <div className="hidden md:block bg-[#111114]/95 border border-zinc-800/90 rounded-2xl p-2.5 sm:p-3.5 shadow-xl space-y-3">
           {/* GRADE RETO E UNIFORME (4x2 ADMIN | 3x2 PROFESSOR) */}
           <div className={`grid grid-cols-2 ${usuarioLogado?.cargo === 'ADMIN' ? 'md:grid-cols-4' : 'sm:grid-cols-3'} gap-2 sm:gap-2.5`}>
             {/* COLUNA 1 - LINHA 1: LEADS & AULAS EXP. */}
@@ -2213,7 +2212,116 @@ export default function AdminDashboard({
               </button>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-zinc-800">
+            {/* VISÃO MOBILE EM CARDS TOUCH-FRIENDLY (CELULAR < md) */}
+            <div className="md:hidden space-y-3">
+              {alunosFiltrados.length === 0 ? (
+                <div className="p-6 text-center text-zinc-500 text-xs bg-[#1A1A1E] rounded-xl border border-zinc-800">
+                  Nenhum aluno encontrado para os filtros selecionados.
+                </div>
+              ) : (
+                alunosFiltrados.map(aluno => {
+                  const isInativo = aluno.statusAtividade === 'INATIVO' || (aluno.diasSemTreinar !== undefined && aluno.diasSemTreinar >= 14);
+                  return (
+                    <div key={aluno.id} className="bg-[#1A1A1E] border border-zinc-800 rounded-2xl p-4 space-y-3 shadow-lg">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-black text-white leading-snug">{aluno.nome}</h3>
+                          <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                            {aluno.telefone || 'Sem telefone'} {aluno.cpf ? `• ${aluno.cpf}` : ''}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                          isInativo
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                            : 'bg-emerald-950/70 text-emerald-400 border-emerald-500/40'
+                        }`}>
+                          {isInativo ? `⚠️ ${aluno.diasSemTreinar ?? 18}d` : '🟢 ATIVO'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <select 
+                          value={aluno.plano || '2x na semana'}
+                          onChange={(e) => atualizarPlanoAluno(aluno.id, e.target.value)}
+                          className="bg-[#111114] border border-zinc-700 text-white text-xs rounded-xl px-2.5 py-2 font-semibold outline-none"
+                        >
+                          <option value="2x na semana">2x/sem (R$ 130)</option>
+                          <option value="3x na semana">3x/sem (R$ 160)</option>
+                          <option value="Todos os Horários">Todos (R$ 280)</option>
+                          <option value="Diária">Diária (R$ 40)</option>
+                          <option value="Wellhub">Wellhub</option>
+                          <option value="TotalPass">TotalPass</option>
+                        </select>
+                        <select 
+                          value={aluno.prajied || 'Branco'}
+                          onChange={(e) => atualizarPrajied(aluno.id, e.target.value)}
+                          className="bg-[#111114] border border-zinc-700 text-white text-xs rounded-xl px-2.5 py-2 font-semibold outline-none"
+                        >
+                          <option value="Branco">Branco</option>
+                          <option value="Branco e Vermelho">Branco e Vermelho</option>
+                          <option value="Vermelho">Vermelho</option>
+                          <option value="Vermelho e Azul">Vermelho e Azul</option>
+                          <option value="Azul Claro">Azul Claro</option>
+                          <option value="Azul Escuro">Azul Escuro</option>
+                          <option value="Preto">Preto</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] bg-[#111114] rounded-xl px-3 py-2 border border-zinc-800/80">
+                        <span className="font-bold">
+                          {aluno.is_bolsista ? (
+                            <span className="text-purple-300">🎓 BOLSISTA</span>
+                          ) : isDiariaOuConvenio(aluno.plano) ? (
+                            <span className="text-cyan-400">⚡ Convênio / Diária</span>
+                          ) : (
+                            <span className={aluno.status === 'PAGO' ? 'text-emerald-400' : 'text-red-400'}>
+                              {aluno.status === 'PAGO' ? '✅ PAGO' : `🚨 ${aluno.status}`}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-zinc-300 font-semibold">
+                          {aluno.presencasMes || 0} treino(s) no mês • {aluno.porcentagemPresenca ?? 100}%
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setAluno360Id(aluno.id)}
+                          className="py-2.5 px-3 rounded-xl bg-red-600/20 text-red-300 border border-red-500/40 text-xs font-black active:scale-95 transition"
+                        >
+                          🔍 Visão 360°
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirCalendarioAluno(aluno)}
+                          className="py-2.5 px-3 rounded-xl bg-blue-600/20 text-blue-300 border border-blue-500/40 text-xs font-bold active:scale-95 transition"
+                        >
+                          📅 Calendário
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRegistrarPagamento(aluno)}
+                          className="py-2.5 px-3 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold active:scale-95 transition"
+                        >
+                          💵 Pago (+30d)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => isInativo ? handleChamarDeVolta(aluno) : handleCobrar(aluno)}
+                          className="py-2.5 px-3 rounded-xl bg-zinc-800 text-zinc-200 border border-zinc-700 text-xs font-bold active:scale-95 transition"
+                        >
+                          {isInativo ? '🥊 Chamar de Volta' : '📲 WhatsApp'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* VISÃO TABELA (TABLET / DESKTOP >= md) */}
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-zinc-800">
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead className="bg-[#1A1A1E] text-zinc-400 uppercase text-[11px] tracking-wider border-b border-zinc-800">
                   <tr>
@@ -5734,6 +5842,217 @@ export default function AdminDashboard({
           onRefreshStudentList={carregarDashboard}
         />
       )}
+
+      {/* =========================================================
+          MENU DRAWER (BOTTOM SHEET) PARA CELULAR (< md)
+          ========================================================= */}
+      {showMobileAdminMenu && (
+        <div
+          onClick={() => setShowMobileAdminMenu(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end md:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-[#141416] border-t border-zinc-700 rounded-t-3xl p-5 pb-safe space-y-4 max-h-[82dvh] overflow-y-auto shadow-2xl"
+          >
+            <div className="w-12 h-1.5 bg-zinc-700 rounded-full mx-auto" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-white uppercase tracking-wide">
+                Menu do Painel BORÜ
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileAdminMenu(false)}
+                className="px-3 py-1 rounded-lg bg-zinc-800 text-zinc-300 text-xs font-bold"
+              >
+                Fechar ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {usuarioLogado?.cargo === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => { setAbaAtiva('professores'); setShowMobileAdminMenu(false); }}
+                  className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+                >
+                  <span className="text-xl block">👑</span>
+                  <span className="text-xs font-black text-white block">Professores</span>
+                </button>
+              )}
+
+              {!isAtendente && (
+                <button
+                  type="button"
+                  onClick={() => { setAbaAtiva('gamificacao'); setShowMobileAdminMenu(false); }}
+                  className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+                >
+                  <span className="text-xl block">🏆</span>
+                  <span className="text-xs font-black text-white block">Game & Conquistas</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => { setAbaAtiva('avisos'); setShowMobileAdminMenu(false); }}
+                className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+              >
+                <span className="text-xl block">📢</span>
+                <span className="text-xs font-black text-white block">Avisos ({avisos.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setAbaAtiva(isAtendente ? 'resgates_loja' : 'loja'); setShowMobileAdminMenu(false); }}
+                className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+              >
+                <span className="text-xl block">🛍️</span>
+                <span className="text-xs font-black text-white block">Loja & Vouchers</span>
+              </button>
+
+              {usuarioLogado?.cargo === 'ADMIN' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setAbaAtiva('parceiros_anuncios'); setShowMobileAdminMenu(false); }}
+                    className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-left space-y-1 active:scale-95 transition"
+                  >
+                    <span className="text-xl block">🤝</span>
+                    <span className="text-xs font-black text-amber-300 block">Parceiros & Ads</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setAbaAtiva('boru_ia'); setShowMobileAdminMenu(false); }}
+                    className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+                  >
+                    <span className="text-xl block">💬</span>
+                    <span className="text-xs font-black text-white block">WhatsApp & IA</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { exportarExcelCompleto1Clique(); setShowMobileAdminMenu(false); }}
+                    className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-left space-y-1 active:scale-95 transition"
+                  >
+                    <span className="text-xl block">📊</span>
+                    <span className="text-xs font-black text-emerald-300 block">Exportar Excel (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setShowManagementReportModal(true); setShowMobileAdminMenu(false); }}
+                    className="p-3.5 rounded-2xl bg-cyan-950/40 border border-cyan-500/40 text-left space-y-1 active:scale-95 transition"
+                  >
+                    <span className="text-xl block">🖨️</span>
+                    <span className="text-xs font-black text-cyan-300 block">Relatório & PDF</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => { abrirModalEdicaoProf(usuarioLogado); setShowMobileAdminMenu(false); }}
+                className="p-3.5 rounded-2xl bg-[#1A1A1E] border border-zinc-800 text-left space-y-1 active:scale-95 transition"
+              >
+                <span className="text-xl block">👤</span>
+                <span className="text-xs font-black text-white block">Meu Perfil</span>
+              </button>
+
+              {(usuarioLogado?.is_dev || usuarioLogado?.email === 'brgadmin@boru.com') && (
+                <button
+                  type="button"
+                  onClick={() => { setAbaAtiva('dev_dashboard'); setShowMobileAdminMenu(false); }}
+                  className="p-3.5 rounded-2xl bg-red-950/30 border border-red-500/30 text-left space-y-1 active:scale-95 transition"
+                >
+                  <span className="text-xl block">💻</span>
+                  <span className="text-xs font-black text-red-300 block">Dev Dashboard</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================
+          BARRA DE NAVEGAÇÃO INFERIOR NATIVA PARA CELULAR (< md)
+          ========================================================= */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#111114]/95 backdrop-blur-lg border-t border-zinc-800 px-2 pt-1.5 pb-safe grid grid-cols-5 gap-1 shadow-[0_-10px_30px_rgba(0,0,0,0.7)]">
+        <button
+          type="button"
+          onClick={() => { setAbaAtiva('alunos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+            abaAtiva === 'alunos' ? 'text-red-400 bg-red-600/15' : 'text-zinc-400'
+          }`}
+        >
+          <span className="text-lg leading-none">👥</span>
+          <span className="text-[10px] font-bold mt-1">Alunos</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setAbaAtiva('chamada_diaria'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+            ['chamada_diaria', 'calendario_geral', 'presencas', 'ocupacao'].includes(abaAtiva)
+              ? 'text-emerald-400 bg-emerald-600/15'
+              : 'text-zinc-400'
+          }`}
+        >
+          <span className="text-lg leading-none">✅</span>
+          <span className="text-[10px] font-bold mt-1">Chamada</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setAbaAtiva('agendamentos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 relative ${
+            abaAtiva === 'agendamentos' ? 'text-red-400 bg-red-600/15' : 'text-zinc-400'
+          }`}
+        >
+          <span className="text-lg leading-none">🎯</span>
+          <span className="text-[10px] font-bold mt-1">Leads</span>
+          {agendamentos?.posAula?.length > 0 && (
+            <span className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-emerald-400" />
+          )}
+        </button>
+
+        {usuarioLogado?.cargo === 'ADMIN' ? (
+          <button
+            type="button"
+            onClick={() => { setAbaAtiva('financeiro_gestao'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+              ['financeiro_gestao', 'caixa_diario', 'comissoes'].includes(abaAtiva)
+                ? 'text-amber-400 bg-amber-500/15'
+                : 'text-zinc-400'
+            }`}
+          >
+            <span className="text-lg leading-none">💰</span>
+            <span className="text-[10px] font-bold mt-1">Gestão</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setAbaAtiva('avisos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+              abaAtiva === 'avisos' ? 'text-red-400 bg-red-600/15' : 'text-zinc-400'
+            }`}
+          >
+            <span className="text-lg leading-none">📢</span>
+            <span className="text-[10px] font-bold mt-1">Avisos</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowMobileAdminMenu(true)}
+          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+            showMobileAdminMenu ? 'text-white bg-zinc-800' : 'text-zinc-400'
+          }`}
+        >
+          <span className="text-lg leading-none">☰</span>
+          <span className="text-[10px] font-bold mt-1">Mais</span>
+        </button>
+      </nav>
     </div>
   );
 }

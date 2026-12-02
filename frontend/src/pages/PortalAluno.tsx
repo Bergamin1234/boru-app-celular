@@ -738,50 +738,83 @@ const fazerCheckin = async (id: string) => {
           </div>
         )}
 
-        {/* HEADER SUPERIOR */}
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-5">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl p-1 bg-gradient-to-br from-amber-500/20 via-red-600/20 to-black/60 border-2 border-amber-500/50 flex items-center justify-center shadow-md flex-shrink-0">
+        {/* HEADER SUPERIOR (COMPACTO E NATIVO NO CELULAR) */}
+        <header className="flex items-center justify-between gap-2.5 border-b border-zinc-800/80 pb-3.5 sm:pb-5 pt-safe">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl p-1 bg-gradient-to-br from-amber-500/20 via-red-600/20 to-black/60 border-2 border-amber-500/50 flex items-center justify-center shadow-md flex-shrink-0">
               <img src="/icon-aluno.png" alt="BORÜ Aluno" className="w-full h-full object-contain filter drop-shadow-[0_2px_6px_rgba(245,158,11,0.5)]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-wider text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h1 className="text-lg sm:text-3xl font-black tracking-wider text-white leading-none">
                   ÁREA DO <span className="text-red-600">ALUNO</span>
                 </h1>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-bold">
-                  BORÜ CT
-                </span>
                 {alunoLogado?.is_bolsista && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 font-black uppercase">
-                    🎓 Aluno Bolsista
+                  <span className="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 font-black uppercase">
+                    🎓 Bolsista
                   </span>
                 )}
               </div>
-              <p className="text-zinc-400 text-xs sm:text-sm mt-0.5">Sawasdee Krap, <strong className="text-white">{alunoLogado?.nome}</strong>!</p>
+              <p className="text-zinc-400 text-[11px] sm:text-sm mt-0.5 truncate">
+                Olá, <strong className="text-white">{alunoLogado?.nome}</strong>
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <a 
               href={`https://wa.me/556992384491?text=${encodeURIComponent(`Olá Professor Felipe, sou o aluno(a) ${alunoLogado?.nome} e gostaria de tirar uma dúvida!`)}`}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center gap-1 shadow-sm"
+              className="px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center gap-1 shadow-sm"
+              title="WhatsApp Recepção"
             >
-              <span>📲 WhatsApp Recepção</span>
+              <span>📲</span>
+              <span className="hidden sm:inline">WhatsApp Recepção</span>
             </a>
             <button 
               onClick={() => { setIsLoggedIn(false); setAlunoLogado(null); try { sessionStorage.removeItem('boru_aluno_session'); } catch (e) {} }}
-              className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300 transition"
+              className="px-2.5 sm:px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300 transition"
             >
               Sair
             </button>
           </div>
         </header>
 
-        {/* NAVEGAÇÃO MATRICIAL EM GRADE RETO E ORGANIZADO (QUADRADOS OFICIAIS DO PORTAL DO ALUNO) */}
-        <div className="bg-[#111114]/95 border border-zinc-800/90 rounded-2xl p-2.5 sm:p-3.5 shadow-xl space-y-3">
+        {/* BARRA HORIZONTAL DESLIZÁVEL (MOBILE-FIRST — 1 LINHA LIMPA NO CELULAR) */}
+        <div className="md:hidden -mx-3 px-3 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-2 pb-1 w-max">
+            {[
+              { id: 'treinos', label: '🥊 Treinos' },
+              { id: 'frequencia', label: '📅 Frequência' },
+              { id: 'conquistas', label: '🏆 Conquistas' },
+              { id: 'ranking', label: '🥋 Ranking' },
+              { id: 'desempenho', label: '📊 Analytics' },
+              { id: 'torneios', label: '🔥 Torneios' },
+              { id: 'avisos', label: `📢 Avisos${avisos?.length ? ` (${avisos.length})` : ''}` },
+              { id: 'mercado', label: '🛍️ Loja' },
+              { id: 'recompensas', label: '🪙 Prêmios' },
+              { id: 'contratos', label: '📄 Contratos' },
+              { id: 'financeiro', label: '💳 Acesso' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setAbaAtiva(item.id as any)}
+                className={`px-3.5 py-2 rounded-full text-xs font-black whitespace-nowrap border transition active:scale-95 ${
+                  abaAtiva === item.id
+                    ? 'bg-red-600 text-white border-red-500 shadow-md shadow-red-950/50'
+                    : 'bg-[#141416] text-zinc-300 border-zinc-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* NAVEGAÇÃO MATRICIAL EM GRADE (SOMENTE TABLET / DESKTOP) */}
+        <div className="hidden md:block bg-[#111114]/95 border border-zinc-800/90 rounded-2xl p-2.5 sm:p-3.5 shadow-xl space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-2.5">
             {/* 1. TREINOS & CHECK-IN */}
             <button 
