@@ -1394,7 +1394,7 @@ export default function AdminDashboard({
   // PAINEL LOGADO
   // ==========================================
   return (
-    <div className="min-h-[100dvh] bg-[#0B0B0C] text-zinc-100 font-sans px-3 pt-3 sm:p-6 pb-28 md:pb-20 relative z-10 overflow-x-hidden">
+    <div className="min-h-[100dvh] bg-[#0B0B0C] text-zinc-100 font-sans px-3 pt-3 sm:p-6 pb-28 md:pb-20 relative z-10 overflow-x-clip">
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
 
         {/* BARRA SUPERIOR & PERFIL DO USUÁRIO (COMPACTA NO CELULAR) */}
