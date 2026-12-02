@@ -1,8 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd frontend && npm install --no-audit --no-fund --fetch-retries=5",
-  "buildCommand": "cd frontend && npm run build",
-  "outputDirectory": "frontend/dist",
+  "services": {
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite",
+      "installCommand": "npm install --no-audit --no-fund --fetch-retries=5",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/((?!assets/|icons/|screenshots/|\\.well-known/|manifest\\.json|sw\\.js|workbox-.*\\.js|favicon\\.png|logo-boru\\.jpg|wallpaper-boru\\.png|icon-.*\\.png).*)",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  },
   "headers": [
     {
       "source": "/.well-known/assetlinks.json",
@@ -29,16 +41,10 @@
   ],
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://boru-api-fhdn.onrender.com/api/:path*"
-    },
-    {
-      "source": "/uploads/:path*",
-      "destination": "https://boru-api-fhdn.onrender.com/uploads/:path*"
-    },
-    {
-      "source": "/((?!api/|uploads/|assets/|icons/|screenshots/|\\.well-known/|manifest\\.json|sw\\.js|workbox-.*\\.js|favicon\\.png|logo-boru\\.jpg|wallpaper-boru\\.png|icon-.*\\.png).*)",
-      "destination": "/index.html"
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
     }
   ]
 }
